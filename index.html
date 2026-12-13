@@ -53,6 +53,16 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+
+    .translucent-modal-card {
+      background-color: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    html.dark .translucent-modal-card {
+      background-color: rgba(18, 30, 54, 0.8);
+    }
   </style>
 </head>
 <body>
@@ -195,6 +205,7 @@
       <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
       <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Temukan cerita &amp; hiburan pilihan untuk menemani waktu bacamu.</p>
       <a
+        id="aboveFooterAdLink"
         href="https://asiafilm.org/4/accd646de0eb0026d91d417f46c3584e"
         target="_blank"
         rel="nofollow noopener noreferrer"
@@ -223,47 +234,27 @@
     &#8593;
   </button>
 
-  <!-- Modal Pop-Up Iklan (Maksimal Sekali Tiap 20 Menit) -->
+  <!-- Modal Pop-Up Rekomendasi Novel Random (Saat Pertama Kali Website Dibuka) -->
   <div
-    id="promoAdModal"
-    class="hidden fixed inset-0 bg-slate-950/75 z-50 items-center justify-center p-4"
+    id="randomNovelModal"
+    onclick="if (event.target === this) closeRandomNovelModal();"
+    class="hidden fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-50 items-center justify-center p-4"
   >
-    <div class="relative w-full max-w-md bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl">
-      <button
-        type="button"
-        onclick="closePromoAdModal()"
-        aria-label="Tutup Iklan"
-        class="w-8 h-8 rounded-full bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center float-right cursor-pointer"
-      >
-        &times;
-      </button>
-      <div id="popupAdBody">
-        <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-accent)] mb-1">
-          Sponsor &amp; Rekomendasi
-        </div>
-        <h3 class="text-base font-extrabold mb-2">Dukung Terus KertasBiru</h3>
-        <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-4">
-          Nikmati cerita berseri favoritmu gratis setiap hari dengan dukungan sponsor pilihan kami.
-        </p>
-      </div>
-      <div class="flex flex-wrap justify-end gap-2">
-        <a
-          href="https://auctionr.org/4/2aa3e03af5818e581d3e493cde244ef9"
-          target="_blank"
-          rel="nofollow noopener noreferrer"
-          onclick="closePromoAdModal()"
-          class="px-4 py-2 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold"
-        >
-          Lihat Sponsor
-        </a>
+    <div class="relative w-full max-w-md translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <span class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-accent)]">
+          Rekomendasi Novel Pilihan
+        </span>
         <button
           type="button"
-          onclick="closePromoAdModal()"
-          class="px-4 py-2 rounded-xl bg-[var(--pastel-accent)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+          onclick="closeRandomNovelModal()"
+          aria-label="Tutup Rekomendasi"
+          class="w-8 h-8 rounded-full bg-[var(--pastel-soft)]/80 border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center cursor-pointer"
         >
-          Lanjut Baca
+          &times;
         </button>
       </div>
+      <div id="randomNovelModalBody"></div>
     </div>
   </div>
 
@@ -286,51 +277,34 @@
       COMMENTS_ENDPOINT_URL:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.COMMENTS_ENDPOINT_URL) ||
         "https://script.google.com/macros/s/AKfycbzK71aaqxukwf-j6Br2LsBhfijYBS1ciL73DOKaOaUVg7hPnHCTXkigvzUQzAm7yNW6ig/exec",
+      // Isi dengan URL Web App Google Apps Script jika ingin mengambil link sponsor acak dari Google Sheets
+      ADS_ENDPOINT_URL:
+        (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.ADS_ENDPOINT_URL) ||
+        "",
       AD_HOME_BELOW_HERO_HTML:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.AD_HOME_BELOW_HERO_HTML) ||
-        `
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
-          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Rekomendasi hiburan &amp; konten pilihan pembaca hari ini.</p>
-          <a
-            href="${DIRECT_AD_LINKS[0]}"
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold"
-          >
-            Buka Rekomendasi &rarr;
-          </a>
-        `,
+        "",
       AD_ABOVE_FOOTER_HTML:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.AD_ABOVE_FOOTER_HTML) ||
-        `
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
-          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Temukan cerita &amp; hiburan pilihan untuk menemani waktu bacamu.</p>
-          <a
-            href="${DIRECT_AD_LINKS[1]}"
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold"
-          >
-            Kunjungi Rekomendasi &rarr;
-          </a>
-        `,
-      AD_POPUP_HTML:
-        (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.AD_POPUP_HTML) ||
         "",
       AD_DETAIL_SPONSOR_URL:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.AD_DETAIL_SPONSOR_URL) ||
-        DIRECT_AD_LINKS[3]
+        ""
     });
 
     const BLOGGER_FEED_URL = RUNTIME_ENV.BLOGGER_FEED_URL;
     const COMMENTS_ENDPOINT_URL = RUNTIME_ENV.COMMENTS_ENDPOINT_URL;
+    const ADS_ENDPOINT_URL = RUNTIME_ENV.ADS_ENDPOINT_URL;
     const STORAGE_KEYS = {
       theme: "kertasbiru_theme_v1",
       bookmarks: "kertasbiru_bookmarks_v1",
       comments: "kertasbiru_comments_v1",
-      lastPopupAt: "kertasbiru_last_popup_20m_v1"
+      unlockedChapters: "kertasbiru_unlocked_chapters_v1",
+      clientToken: "kertasbiru_client_token_v1",
+      myCommentIds: "kertasbiru_my_comments_v1",
+      deletedCommentIds: "kertasbiru_deleted_comments_v1",
+      commenterName: "kertasbiru_commenter_name_v1"
     };
-    const POPUP_INTERVAL_MS = 20 * 60 * 1000;
     const DEFAULT_GENRES = [
       "Romance",
       "Fantasi",
@@ -350,7 +324,18 @@
     let allNovels = [];
     let allChapters = [];
     let bookmarks = [];
+    let unlockedChapters = [];
+    let unlockingChapterId = null;
+    let unlockCountdown = 0;
+    let unlockTimer = null;
+    let hasShownRandomNovelPopup = false;
     let commentsMap = {};
+    let clientToken = "";
+    let myCommentIds = [];
+    let deletedCommentIds = [];
+    let savedCommenterName = "";
+    let replyTarget = null;
+    let confirmDeleteCommentId = null;
     let isSubmittingComment = false;
     let commentStatusMessage = "";
     let currentView = "home";
@@ -383,18 +368,28 @@
         .replace(/'/g, "&#39;");
     }
 
+    function getSponsorUrl(slotIndex) {
+      const endpoint = String(ADS_ENDPOINT_URL || "").trim();
+      if (endpoint) {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        return `${endpoint}${sep}action=goAd&slot=${encodeURIComponent(String(slotIndex || 0))}`;
+      }
+      if (DIRECT_AD_LINKS && DIRECT_AD_LINKS.length) {
+        const idx = Math.abs(Number(slotIndex) || 0) % DIRECT_AD_LINKS.length;
+        return DIRECT_AD_LINKS[idx];
+      }
+      return "#";
+    }
+
     function applyConfiguredAdSlots() {
       try {
-        if (RUNTIME_ENV.AD_ABOVE_FOOTER_HTML) {
-          const footerSlot = document.getElementById("aboveFooterAdSlot");
-          if (footerSlot) {
-            footerSlot.innerHTML = RUNTIME_ENV.AD_ABOVE_FOOTER_HTML;
-          }
-        }
-        if (RUNTIME_ENV.AD_POPUP_HTML) {
-          const popupBody = document.getElementById("popupAdBody");
-          if (popupBody) {
-            popupBody.innerHTML = RUNTIME_ENV.AD_POPUP_HTML;
+        const footerSlot = document.getElementById("aboveFooterAdSlot");
+        if (footerSlot && RUNTIME_ENV.AD_ABOVE_FOOTER_HTML) {
+          footerSlot.innerHTML = RUNTIME_ENV.AD_ABOVE_FOOTER_HTML;
+        } else {
+          const footerLink = document.getElementById("aboveFooterAdLink");
+          if (footerLink) {
+            footerLink.setAttribute("href", getSponsorUrl(1));
           }
         }
       } catch (_err) {}
@@ -413,11 +408,31 @@
         bookmarks = safeJsonParse(localStorage.getItem(STORAGE_KEYS.bookmarks), []);
         if (!Array.isArray(bookmarks)) bookmarks = [];
 
+        unlockedChapters = safeJsonParse(localStorage.getItem(STORAGE_KEYS.unlockedChapters), []);
+        if (!Array.isArray(unlockedChapters)) unlockedChapters = [];
+
         commentsMap = safeJsonParse(localStorage.getItem(STORAGE_KEYS.comments), {});
         if (!commentsMap || typeof commentsMap !== "object") commentsMap = {};
+
+        clientToken = String(localStorage.getItem(STORAGE_KEYS.clientToken) || "").trim();
+        if (!clientToken) {
+          clientToken = "usr_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem(STORAGE_KEYS.clientToken, clientToken);
+        }
+
+        myCommentIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.myCommentIds), []);
+        if (!Array.isArray(myCommentIds)) myCommentIds = [];
+
+        deletedCommentIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.deletedCommentIds), []);
+        if (!Array.isArray(deletedCommentIds)) deletedCommentIds = [];
+
+        savedCommenterName = String(localStorage.getItem(STORAGE_KEYS.commenterName) || "").trim();
       } catch (_err) {
         bookmarks = [];
+        unlockedChapters = [];
         commentsMap = {};
+        myCommentIds = [];
+        deletedCommentIds = [];
       }
     }
 
@@ -629,11 +644,57 @@
     }
 
     function openChapterReader(novelId, chapterId) {
+      if (unlockingChapterId && unlockingChapterId !== chapterId) {
+        if (unlockTimer) {
+          clearInterval(unlockTimer);
+          unlockTimer = null;
+        }
+        unlockingChapterId = null;
+        unlockCountdown = 0;
+      }
       currentView = "reader";
       activeNovelId = novelId;
       activeChapterId = chapterId;
       renderView();
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function isChapterLocked(chapter) {
+      return Boolean(chapter && chapter.isLocked && !unlockedChapters.includes(chapter.id));
+    }
+
+    function getChapterSponsorUrl(chapter) {
+      return getSponsorUrl(Number(chapter && chapter.order) || 0);
+    }
+
+    function startChapterUnlock(chapterId) {
+      if (!chapterId) return;
+      if (unlockTimer) {
+        clearInterval(unlockTimer);
+        unlockTimer = null;
+      }
+      unlockingChapterId = chapterId;
+      unlockCountdown = 3;
+      renderView();
+
+      unlockTimer = setInterval(() => {
+        unlockCountdown -= 1;
+        if (unlockCountdown <= 0) {
+          clearInterval(unlockTimer);
+          unlockTimer = null;
+          unlockingChapterId = null;
+          unlockCountdown = 0;
+          if (!unlockedChapters.includes(chapterId)) {
+            unlockedChapters.push(chapterId);
+            try {
+              localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
+            } catch (_err) {}
+          }
+          renderView();
+        } else {
+          renderView();
+        }
+      }, 1000);
     }
 
     function handleHeaderSearch(val) {
@@ -880,10 +941,16 @@
       const belowHeroAdContent = RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
         ? RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
         : `
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">IKLAN</div>
-          <div class="text-xs sm:text-sm text-[var(--pastel-muted)]">
-            Wadah Slot Iklan <code class="px-2 py-0.5 rounded-md bg-[var(--pastel-soft)] text-[var(--pastel-text)] text-xs">home_below_hero</code>
-          </div>
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
+          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Rekomendasi hiburan &amp; konten pilihan pembaca hari ini.</p>
+          <a
+            href="${escapeHtml(getSponsorUrl(0))}"
+            target="_blank"
+            rel="nofollow noopener noreferrer"
+            class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold"
+          >
+            Buka Rekomendasi &rarr;
+          </a>
         `;
 
       return `
@@ -1124,6 +1191,20 @@
       } catch (_err) {}
     }
 
+    function saveLocalCommentMeta() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.myCommentIds, JSON.stringify(myCommentIds));
+        localStorage.setItem(STORAGE_KEYS.deletedCommentIds, JSON.stringify(deletedCommentIds));
+      } catch (_err) {}
+    }
+
+    function isOwnComment(comment) {
+      if (!comment) return false;
+      if (myCommentIds.includes(comment.id)) return true;
+      if (clientToken && comment.ownerToken && comment.ownerToken === clientToken) return true;
+      return false;
+    }
+
     function mergeCommentsList(novelId, incomingList) {
       const existing = Array.isArray(commentsMap[novelId]) ? commentsMap[novelId] : [];
       const seen = new Set();
@@ -1131,14 +1212,24 @@
 
       const pushUnique = (item) => {
         if (!item || !item.text) return;
-        const key = `${String(item.id || "")}|${String(item.author || "")}|${String(item.text || "").trim()}`;
+        const id = String(item.id || ("cmt_" + Math.random().toString(36).slice(2, 8)));
+        const parentId = String(item.parentId || "").trim();
+        if (deletedCommentIds.includes(id) || (parentId && deletedCommentIds.includes(parentId))) {
+          return;
+        }
+        const key = item.id
+          ? `id:${id}`
+          : `${parentId}|${String(item.author || "")}|${String(item.text || "").trim()}`;
         if (seen.has(key)) return;
         seen.add(key);
         merged.push({
-          id: String(item.id || ("cmt_" + Math.random().toString(36).slice(2, 8))),
+          id,
+          parentId,
+          replyToAuthor: String(item.replyToAuthor || "").trim(),
           author: String(item.author || "Pembaca").trim() || "Pembaca",
           text: String(item.text || "").trim(),
-          createdAt: String(item.createdAt || "").trim()
+          createdAt: String(item.createdAt || "").trim(),
+          ownerToken: String(item.ownerToken || "").trim()
         });
       };
 
@@ -1167,44 +1258,61 @@
       } catch (_err) {}
     }
 
-    async function submitNovelComment(event, novelId) {
-      event.preventDefault();
-      if (isSubmittingComment) return;
-
-      const nameInput = document.getElementById("commentNameInput");
-      const bodyInput = document.getElementById("commentBodyInput");
-      if (!nameInput || !bodyInput) return;
-
-      const author = String(nameInput.value || "").trim() || "Pembaca";
-      const text = String(bodyInput.value || "").trim();
-      if (!text) return;
-
-      const newComment = {
-        id: "cmt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        author,
-        text,
-        createdAt: new Date().toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-          year: "numeric"
-        })
+    function startReplyToComment(novelId, parentId, replyToAuthor) {
+      replyTarget = {
+        novelId,
+        parentId,
+        replyToAuthor: String(replyToAuthor || "Pembaca").trim()
       };
+      confirmDeleteCommentId = null;
+      renderView();
+      setTimeout(() => {
+        const el = document.getElementById("replyBodyInput");
+        if (el) el.focus();
+      }, 30);
+    }
 
-      if (!Array.isArray(commentsMap[novelId])) {
-        commentsMap[novelId] = [];
+    function cancelReplyToComment() {
+      replyTarget = null;
+      renderView();
+    }
+
+    function requestDeleteComment(commentId) {
+      confirmDeleteCommentId = commentId;
+      renderView();
+    }
+
+    function cancelDeleteComment() {
+      confirmDeleteCommentId = null;
+      renderView();
+    }
+
+    async function confirmDeleteComment(novelId, commentId) {
+      const list = Array.isArray(commentsMap[novelId]) ? commentsMap[novelId] : [];
+      const childIds = list.filter((c) => c.parentId === commentId).map((c) => c.id);
+      const removedIds = [commentId, ...childIds];
+
+      removedIds.forEach((rid) => {
+        if (!deletedCommentIds.includes(rid)) {
+          deletedCommentIds.push(rid);
+        }
+      });
+      commentsMap[novelId] = list.filter((c) => !removedIds.includes(c.id));
+      confirmDeleteCommentId = null;
+      if (replyTarget && removedIds.includes(replyTarget.parentId)) {
+        replyTarget = null;
       }
-      commentsMap[novelId].unshift(newComment);
       saveLocalComments();
+      saveLocalCommentMeta();
 
       const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
       if (!endpoint) {
-        commentStatusMessage = "Komentar tersimpan di perangkat ini.";
+        commentStatusMessage = "Komentar dihapus.";
         renderView();
         return;
       }
 
-      isSubmittingComment = true;
-      commentStatusMessage = "Mengirim komentar...";
+      commentStatusMessage = "Menghapus komentar...";
       renderView();
 
       try {
@@ -1213,16 +1321,98 @@
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
+            action: "delete",
             novelId,
-            author: newComment.author,
-            text: newComment.text,
-            createdAt: newComment.createdAt
+            id: commentId,
+            ownerToken: clientToken
           })
         });
-        commentStatusMessage = "Komentar terkirim.";
+        commentStatusMessage = "Komentar berhasil dihapus.";
+      } catch (_err) {
+        commentStatusMessage = "Komentar dihapus di perangkat ini.";
+      } finally {
+        renderView();
+      }
+    }
+
+    async function submitNovelComment(event, novelId, parentId, replyToAuthor) {
+      event.preventDefault();
+      if (isSubmittingComment) return;
+
+      const isReply = Boolean(parentId);
+      const nameInput = document.getElementById(isReply ? "replyNameInput" : "commentNameInput");
+      const bodyInput = document.getElementById(isReply ? "replyBodyInput" : "commentBodyInput");
+      if (!nameInput || !bodyInput) return;
+
+      const rawName = String(nameInput.value || "").trim();
+      const author = rawName || "Pembaca";
+      const text = String(bodyInput.value || "").trim();
+      if (!text) return;
+
+      if (rawName) {
+        savedCommenterName = rawName;
+        try {
+          localStorage.setItem(STORAGE_KEYS.commenterName, rawName);
+        } catch (_err) {}
+      }
+
+      const newComment = {
+        id: "cmt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        parentId: String(parentId || "").trim(),
+        replyToAuthor: String(replyToAuthor || "").trim(),
+        author,
+        text,
+        createdAt: new Date().toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        }),
+        ownerToken: clientToken
+      };
+
+      if (!Array.isArray(commentsMap[novelId])) {
+        commentsMap[novelId] = [];
+      }
+      commentsMap[novelId].unshift(newComment);
+      if (!myCommentIds.includes(newComment.id)) {
+        myCommentIds.push(newComment.id);
+      }
+      replyTarget = null;
+      saveLocalComments();
+      saveLocalCommentMeta();
+
+      const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
+      if (!endpoint) {
+        commentStatusMessage = isReply ? "Balasan tersimpan di perangkat ini." : "Komentar tersimpan di perangkat ini.";
+        renderView();
+        return;
+      }
+
+      isSubmittingComment = true;
+      commentStatusMessage = isReply ? "Mengirim balasan..." : "Mengirim komentar...";
+      renderView();
+
+      try {
+        await fetch(endpoint, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "create",
+            id: newComment.id,
+            novelId,
+            parentId: newComment.parentId,
+            replyToAuthor: newComment.replyToAuthor,
+            author: newComment.author,
+            text: newComment.text,
+            createdAt: newComment.createdAt,
+            ownerToken: clientToken
+          })
+        });
+        commentStatusMessage = isReply ? "Balasan terkirim." : "Komentar terkirim.";
         setTimeout(() => fetchRemoteComments(novelId), 900);
       } catch (_err) {
-        commentStatusMessage = "Komentar tersimpan lokal.";
+        commentStatusMessage = "Tersimpan lokal.";
       } finally {
         isSubmittingComment = false;
         renderView();
@@ -1315,7 +1505,7 @@
                 ${isBookmarked ? "&#9733; Tersimpan di Bookmark" : "&#9734; Simpan Bookmark"}
               </button>
               <a
-                href="${escapeHtml(RUNTIME_ENV.AD_DETAIL_SPONSOR_URL)}"
+                href="${escapeHtml(RUNTIME_ENV.AD_DETAIL_SPONSOR_URL || getSponsorUrl(3))}"
                 target="_blank"
                 rel="nofollow noopener noreferrer"
                 class="px-4 py-2 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold"
@@ -1336,21 +1526,30 @@
             chapters.length
               ? `<div class="max-h-80 overflow-y-auto pr-1 space-y-2">
                   ${chapters
-                    .map(
-                      (ch, idx) => `
+                    .map((ch, idx) => {
+                      const locked = isChapterLocked(ch);
+                      const wasLockedNowOpen = ch.isLocked && !locked;
+                      return `
                         <button
                           type="button"
                           onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(ch.id)}')"
                           class="w-full p-2.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] hover:border-[var(--pastel-accent)] text-left flex items-center justify-between gap-2 cursor-pointer"
                         >
                           <div class="min-w-0">
-                            <div class="text-xs sm:text-sm font-bold truncate">${idx + 1}. ${escapeHtml(ch.title)}</div>
+                            <div class="text-xs sm:text-sm font-bold truncate flex items-center gap-1.5">
+                              ${locked ? `<span aria-hidden="true">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true">&#128275;</span>` : ""}
+                              <span class="truncate">${idx + 1}. ${escapeHtml(ch.title)}</span>
+                            </div>
                             <div class="text-[11px] text-[var(--pastel-muted)] truncate">${escapeHtml(novel.title)}</div>
                           </div>
-                          <span class="text-xs font-bold text-[var(--pastel-accent)] shrink-0">Buka &rarr;</span>
+                          ${
+                            locked
+                              ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[11px] font-bold shrink-0">Terkunci</span>`
+                              : `<span class="text-xs font-bold text-[var(--pastel-accent)] shrink-0">Buka &rarr;</span>`
+                          }
                         </button>
-                      `
-                    )
+                      `;
+                    })
                     .join("")}
                  </div>`
               : `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Belum ada bab tersedia untuk novel ini.</p>`
@@ -1372,10 +1571,11 @@
                 : ""
             }
           </div>
-          <form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}')" class="space-y-3 mb-5">
+          <form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}', '', '')" class="space-y-3 mb-5">
             <input
               id="commentNameInput"
               type="text"
+              value="${escapeHtml(savedCommenterName)}"
               placeholder="Nama kamu..."
               class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
             />
@@ -1402,25 +1602,151 @@
             </div>
           </form>
 
-          ${
-            comments.length
-              ? `<div class="space-y-3">
-                  ${comments
-                    .map(
-                      (c) => `
-                        <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]">
-                          <div class="flex items-center justify-between gap-2 mb-1">
-                            <span class="text-xs font-extrabold">${escapeHtml(c.author)}</span>
-                            <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(c.createdAt || "")}</span>
-                          </div>
-                          <p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(c.text)}</p>
-                        </div>
-                      `
-                    )
-                    .join("")}
-                 </div>`
-              : `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Belum ada komentar. Jadilah yang pertama berkomentar.</p>`
-          }
+          ${(() => {
+            if (!comments.length) {
+              return `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Belum ada komentar. Jadilah yang pertama berkomentar.</p>`;
+            }
+            const commentIdSet = new Set(comments.map((item) => item.id));
+            const topComments = comments.filter((item) => !item.parentId || !commentIdSet.has(item.parentId));
+            const repliesByParent = {};
+            comments.forEach((item) => {
+              if (item.parentId && commentIdSet.has(item.parentId)) {
+                if (!repliesByParent[item.parentId]) repliesByParent[item.parentId] = [];
+                repliesByParent[item.parentId].unshift(item);
+              }
+            });
+
+            const renderCommentActions = (item, threadParentId) => {
+              const canDelete = isOwnComment(item);
+              const isConfirming = confirmDeleteCommentId === item.id;
+              return `
+                <div class="flex flex-wrap items-center gap-3 mt-2 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onclick="startReplyToComment('${escapeHtml(novel.id)}', '${escapeHtml(threadParentId)}', '${escapeHtml(item.author)}')"
+                    class="text-[var(--pastel-accent)] hover:underline cursor-pointer"
+                  >
+                    Balas
+                  </button>
+                  ${
+                    canDelete
+                      ? isConfirming
+                        ? `<span class="inline-flex items-center gap-2 text-[var(--pastel-muted)]">
+                            Hapus?
+                            <button
+                              type="button"
+                              onclick="confirmDeleteComment('${escapeHtml(novel.id)}', '${escapeHtml(item.id)}')"
+                              class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                            >
+                              Ya
+                            </button>
+                            <button
+                              type="button"
+                              onclick="cancelDeleteComment()"
+                              class="text-[var(--pastel-muted)] hover:underline cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                           </span>`
+                        : `<button
+                            type="button"
+                            onclick="requestDeleteComment('${escapeHtml(item.id)}')"
+                            class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                           >
+                            Hapus
+                           </button>`
+                      : ""
+                  }
+                </div>
+              `;
+            };
+
+            return `<div class="space-y-3">
+              ${topComments
+                .map((c) => {
+                  const replies = repliesByParent[c.id] || [];
+                  const isReplyingHere = replyTarget && replyTarget.novelId === novel.id && replyTarget.parentId === c.id;
+                  return `
+                    <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]">
+                      <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="text-xs font-extrabold">${escapeHtml(c.author)}</span>
+                        <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(c.createdAt || "")}</span>
+                      </div>
+                      <p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(c.text)}</p>
+                      ${renderCommentActions(c, c.id)}
+
+                      ${
+                        isReplyingHere
+                          ? `<form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}', '${escapeHtml(c.id)}', '${escapeHtml(replyTarget.replyToAuthor)}')" class="mt-3 p-3 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] space-y-2.5">
+                              <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-bold text-[var(--pastel-accent)]">
+                                  Membalas @${escapeHtml(replyTarget.replyToAuthor)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onclick="cancelReplyToComment()"
+                                  class="text-[11px] font-bold text-[var(--pastel-muted)] hover:underline cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                              <input
+                                id="replyNameInput"
+                                type="text"
+                                value="${escapeHtml(savedCommenterName)}"
+                                placeholder="Nama kamu..."
+                                class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
+                              />
+                              <textarea
+                                id="replyBodyInput"
+                                rows="2"
+                                required
+                                placeholder="Tulis balasan untuk ${escapeHtml(replyTarget.replyToAuthor)}..."
+                                class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
+                              ></textarea>
+                              <button
+                                type="submit"
+                                ${isSubmittingComment ? "disabled" : ""}
+                                class="px-3.5 py-1.5 rounded-lg bg-[var(--pastel-accent)] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                              >
+                                ${isSubmittingComment ? "Mengirim..." : "Kirim Balasan"}
+                              </button>
+                             </form>`
+                          : ""
+                      }
+
+                      ${
+                        replies.length
+                          ? `<div class="mt-3 ml-2 sm:ml-5 pl-3 border-l-2 border-[var(--pastel-border)] space-y-2.5">
+                              ${replies
+                                .map(
+                                  (r) => `
+                                    <div class="p-2.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)]">
+                                      <div class="flex items-center justify-between gap-2 mb-1">
+                                        <span class="text-xs font-extrabold">${escapeHtml(r.author)}</span>
+                                        <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(r.createdAt || "")}</span>
+                                      </div>
+                                      <p class="text-xs leading-relaxed">
+                                        ${
+                                          r.replyToAuthor
+                                            ? `<span class="font-bold text-[var(--pastel-accent)]">@${escapeHtml(r.replyToAuthor)}</span> `
+                                            : ""
+                                        }${escapeHtml(r.text)}
+                                      </p>
+                                      ${renderCommentActions(r, c.id)}
+                                    </div>
+                                  `
+                                )
+                                .join("")}
+                             </div>`
+                          : ""
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>`;
+          })()}
         </div>
       `;
     }
@@ -1465,9 +1791,36 @@
           <h1 class="text-lg sm:text-2xl font-extrabold pb-4 mb-5 border-b border-[var(--pastel-border)]">
             ${escapeHtml(chapter.title)}
           </h1>
-          <div class="text-sm sm:text-base leading-loose space-y-4">
-            ${chapter.htmlContent || `<p>${escapeHtml(chapter.textContent || "")}</p>`}
-          </div>
+          ${
+            isChapterLocked(chapter)
+              ? `<div class="rounded-2xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] p-6 text-center my-4">
+                  <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-xl mx-auto mb-3">
+                    &#128274;
+                  </div>
+                  <h2 class="text-base sm:text-lg font-extrabold mb-1.5">Bab Ini Terkunci</h2>
+                  <p class="text-xs sm:text-sm text-[var(--pastel-muted)] max-w-md mx-auto mb-5">
+                    Buka bab ini secara gratis dengan mengunjungi sponsor kami terlebih dahulu. Setelah terbuka, bab akan tersimpan di perangkat ini.
+                  </p>
+                  ${
+                    unlockingChapterId === chapter.id
+                      ? `<div class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold text-[var(--pastel-accent)]">
+                          Membuka kunci bab dalam ${unlockCountdown} detik...
+                         </div>`
+                      : `<a
+                          href="${escapeHtml(getChapterSponsorUrl(chapter))}"
+                          target="_blank"
+                          rel="nofollow noopener noreferrer"
+                          onclick="startChapterUnlock('${escapeHtml(chapter.id)}')"
+                          class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                         >
+                          Buka Bab via Sponsor &rarr;
+                         </a>`
+                  }
+                 </div>`
+              : `<div class="text-sm sm:text-base leading-loose space-y-4">
+                  ${chapter.htmlContent || `<p>${escapeHtml(chapter.textContent || "")}</p>`}
+                 </div>`
+          }
 
           <div class="mt-8 pt-4 border-t border-[var(--pastel-border)] flex items-center justify-between gap-3">
             ${
@@ -1643,6 +1996,9 @@
 
         const lowerLabels = labels.map((l) => l.toLowerCase());
         const isChapter = lowerLabels.some((l) => l.includes("bab") || l.includes("chapter"));
+        const isLocked = lowerLabels.some(
+          (l) => l === "kunci" || l === "locked" || l === "terkunci" || l.startsWith("kunci:") || l.startsWith("locked:")
+        );
         const status = lowerLabels.some((l) => l.includes("tamat") || l.includes("completed"))
           ? "Tamat"
           : "Berlanjut";
@@ -1657,6 +2013,11 @@
             !low.includes("series") &&
             !low.includes("bab") &&
             !low.includes("chapter") &&
+            low !== "kunci" &&
+            low !== "locked" &&
+            low !== "terkunci" &&
+            !low.startsWith("kunci:") &&
+            !low.startsWith("locked:") &&
             !low.startsWith("penulis:") &&
             !low.startsWith("author:")
           );
@@ -1675,6 +2036,7 @@
             id,
             title: rawTitle,
             parentName,
+            isLocked,
             order: index + 1,
             publishedMs,
             htmlContent: rawHtml,
@@ -1717,6 +2079,7 @@
       if (sideMenuOpen) {
         renderSidePanelContent();
       }
+      maybeShowRandomNovelPopup();
     }
 
     function handleBloggerJsonp(data) {
@@ -1756,27 +2119,71 @@
       }
     }
 
-    function closePromoAdModal() {
-      const modal = document.getElementById("promoAdModal");
+    function closeRandomNovelModal() {
+      const modal = document.getElementById("randomNovelModal");
       if (modal) {
         modal.classList.add("hidden");
         modal.classList.remove("flex");
       }
     }
 
-    function checkTwentyMinutePopup() {
-      try {
-        const now = Date.now();
-        const lastAt = Number(localStorage.getItem(STORAGE_KEYS.lastPopupAt) || "0");
-        if (!lastAt || now - lastAt >= POPUP_INTERVAL_MS) {
-          localStorage.setItem(STORAGE_KEYS.lastPopupAt, String(now));
-          const modal = document.getElementById("promoAdModal");
-          if (modal) {
-            modal.classList.remove("hidden");
-            modal.classList.add("flex");
-          }
-        }
-      } catch (_err) {}
+    function openRecommendedNovelDetail(novelId) {
+      closeRandomNovelModal();
+      openNovelDetail(novelId);
+    }
+
+    function maybeShowRandomNovelPopup() {
+      if (hasShownRandomNovelPopup || !allNovels.length || currentView !== "home") return;
+      hasShownRandomNovelPopup = true;
+
+      const randomNovel = allNovels[Math.floor(Math.random() * allNovels.length)];
+      if (!randomNovel) return;
+
+      const body = document.getElementById("randomNovelModalBody");
+      const modal = document.getElementById("randomNovelModal");
+      if (!body || !modal) return;
+
+      const primaryGenre = (randomNovel.genres && randomNovel.genres[0]) || "Novel";
+      body.innerHTML = `
+        <button
+          type="button"
+          onclick="openRecommendedNovelDetail('${escapeHtml(randomNovel.id)}')"
+          class="w-full text-left group cursor-pointer block"
+        >
+          <div class="flex items-start gap-3.5 mb-3">
+            <div class="w-20 aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shrink-0">
+              ${
+                randomNovel.cover
+                  ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" class="w-full h-full object-cover object-top block" />`
+                  : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-[11px] font-bold text-[var(--pastel-muted)]">${escapeHtml(randomNovel.title)}</div>`
+              }
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                ${renderStatusBadge(randomNovel.status)}
+                <span class="px-2 py-0.5 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[10px] font-bold">
+                  ${escapeHtml(primaryGenre)}
+                </span>
+              </div>
+              <h3 class="text-base font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)] mb-0.5">
+                ${escapeHtml(randomNovel.title)}
+              </h3>
+              <p class="text-xs text-[var(--pastel-muted)] truncate">
+                Penulis: ${escapeHtml(randomNovel.author || "Anonim")}
+              </p>
+            </div>
+          </div>
+          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed line-clamp-3 mb-4">
+            ${escapeHtml(randomNovel.synopsis || "Sinopsis belum tersedia.")}
+          </p>
+          <div class="w-full py-2.5 px-4 rounded-xl bg-[var(--pastel-accent)] group-hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold text-center transition-colors">
+            Baca Deskripsi Novel &rarr;
+          </div>
+        </button>
+      `;
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
     }
 
     function updateScrollToTopVisibility() {
@@ -1802,7 +2209,6 @@
       updateScrollToTopVisibility();
       startHeroAutoSlide();
       loadBloggerData();
-      setTimeout(checkTwentyMinutePopup, 1200);
     });
   </script>
 </body>
