@@ -349,6 +349,21 @@ const RUNTIME_ENV = Object.freeze({
 
 ---
 
+## Deploy ke Vercel
+
+Proyek ini sudah terintegrasi penuh dengan **Vercel** (`vercel.json`, `build.js`, `/api/feed.js`, dan `/api/env.js`):
+
+1. Buka [Vercel](https://vercel.com), klik **Add New → Project**, lalu pilih repositori GitHub kamu (`RubahBetina/Bacanovel`).
+2. Tidak perlu ubah *Build Command* atau *Output Directory* (otomatis terbaca dari `vercel.json`: build ke folder `dist` dan menjalankan serverless API di `/api/*`).
+3. *(Opsional tapi disarankan)* Di **Settings → Environment Variables** pada Vercel, kamu bisa langsung mengisi:
+   - `BLOGGER_FEED_URL` = `https://alamat-blog-kamu.blogspot.com` (tersimpan rahasia di server Vercel lewat `/api/feed`, tidak pernah tampil di browser)
+   - `FEED_ENDPOINT_URL` = link `/exec` Apps Script (jika ingin ambil feed lewat Apps Script)
+   - `COMMENTS_ENDPOINT_URL` = link `/exec` Apps Script untuk komentar
+   - `ADS_ENDPOINT_URL` = link `/exec` Apps Script untuk iklan acak
+4. Klik **Deploy**.
+
+---
+
 ## Menjalankan Secara Lokal
 
 ```bash
