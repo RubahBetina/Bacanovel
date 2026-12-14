@@ -112,10 +112,23 @@
         oninput="handleHeaderSearch(this.value)"
         placeholder="Cari..."
         aria-label="Cari novel"
-        class="w-24 sm:w-44 md:w-56 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
+        class="w-20 sm:w-44 md:w-56 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
       />
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="notifBellBtn"
+          type="button"
+          onclick="toggleNotifPanel()"
+          aria-label="Notifikasi Update"
+          class="relative w-9 h-9 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-sm font-bold cursor-pointer"
+        >
+          <span aria-hidden="true">&#128276;</span>
+          <span
+            id="notifBadge"
+            class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold leading-none flex items-center justify-center shadow"
+          ></span>
+        </button>
         <button
           type="button"
           onclick="toggleMobileMenu()"
@@ -223,12 +236,12 @@
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5">
     <div id="appViewport"></div>
 
-    <!-- Slot Iklan di Antara Postingan dan Footer -->
-    <div id="aboveFooterAdSlot" class="mt-8 mb-2 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-4 text-center">
+    <!-- Slot Rekomendasi di Antara Postingan dan Footer -->
+    <div id="partnerFeatureBox" class="mt-8 mb-2 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-4 text-center">
       <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
       <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Temukan cerita &amp; hiburan pilihan untuk menemani waktu bacamu.</p>
       <a
-        id="aboveFooterAdLink"
+        id="partnerFeatureBtn"
         href="https://asiafilm.org/4/accd646de0eb0026d91d417f46c3584e"
         target="_blank"
         rel="nofollow noopener noreferrer"
@@ -278,6 +291,82 @@
         </button>
       </div>
       <div id="randomNovelModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Panel Dropdown Notifikasi Update Buku & Bab Baru -->
+  <div
+    id="notifBackdrop"
+    onclick="toggleNotifPanel(false)"
+    class="hidden fixed inset-0 bg-slate-950/30 z-40"
+  ></div>
+  <section
+    id="notifPanel"
+    aria-label="Daftar Notifikasi Update"
+    class="hidden fixed top-16 right-3 sm:right-6 w-[calc(100vw-1.5rem)] max-w-sm bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl shadow-2xl z-50 overflow-hidden"
+  >
+    <div class="px-4 py-3 border-b border-[var(--pastel-border)] flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-xs sm:text-sm font-extrabold">Notifikasi Update</h2>
+        <p class="text-[11px] text-[var(--pastel-muted)]">Buku (Series) &amp; Bab (Chapter) terbaru</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          onclick="markAllNotifRead()"
+          class="text-[11px] font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
+        >
+          Tandai Dibaca
+        </button>
+        <button
+          type="button"
+          onclick="toggleNotifPanel(false)"
+          aria-label="Tutup Notifikasi"
+          class="w-7 h-7 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold flex items-center justify-center cursor-pointer"
+        >
+          &times;
+        </button>
+      </div>
+    </div>
+    <div id="notifPermissionBox" class="px-4 py-2.5 bg-[var(--pastel-bg)] border-b border-[var(--pastel-border)]"></div>
+    <div id="notifPanelBody" class="max-h-80 overflow-y-auto p-3 space-y-2"></div>
+  </section>
+
+  <!-- Toast Mengambang Untuk Update Terbaru -->
+  <div
+    id="updateToast"
+    class="hidden fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-96 z-50 translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-3.5 shadow-2xl"
+  >
+    <div id="updateToastBody"></div>
+  </div>
+
+  <!-- Gerbang Perlindungan Anti-AdBlock (Mengunci Bacaan Sampai AdBlock Dinonaktifkan) -->
+  <div
+    id="readingAccessGate"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="readingAccessTitle"
+    class="hidden fixed inset-0 z-[9500] bg-slate-950/85 backdrop-blur-md items-center justify-center p-4"
+  >
+    <div class="w-full max-w-md bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center text-xl mx-auto mb-3 font-extrabold">
+        !
+      </div>
+      <h2 id="readingAccessTitle" class="text-lg sm:text-xl font-extrabold mb-2">
+        AdBlock Terdeteksi
+      </h2>
+      <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed mb-3">
+        Website ini tetap gratis berkat dukungan iklan &amp; sponsor. Mohon nonaktifkan AdBlock, ekstensi pemblokir iklan (uBlock/AdGuard), Brave Shields, atau DNS pemblokir iklan untuk melanjutkan membaca.
+      </p>
+      <p id="readingAccessHint" class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 mb-4"></p>
+      <button
+        id="readingAccessRetryBtn"
+        type="button"
+        onclick="retryShieldVerification()"
+        class="w-full py-2.5 px-4 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+      >
+        Saya Sudah Nonaktifkan (Cek Ulang)
+      </button>
     </div>
   </div>
 
@@ -332,7 +421,9 @@
       clientToken: "kertasbiru_client_token_v1",
       myCommentIds: "kertasbiru_my_comments_v1",
       deletedCommentIds: "kertasbiru_deleted_comments_v1",
-      commenterName: "kertasbiru_commenter_name_v1"
+      commenterName: "kertasbiru_commenter_name_v1",
+      seenPostIds: "kertasbiru_seen_posts_v1",
+      notifReadIds: "kertasbiru_notif_read_v1"
     };
     const DEFAULT_GENRES = [
       "Romance",
@@ -379,6 +470,23 @@
     let activeSideTab = "genre";
     let selectedSideGenre = "";
 
+    let feedUpdates = [];
+    let seenPostIds = [];
+    let hasSeenPostBaseline = false;
+    let notifReadIds = [];
+    let notifPanelOpen = false;
+    let swRegistration = null;
+    let pendingDeepLink = null;
+    let feedPollTimer = null;
+    let updateToastTimer = null;
+
+    let kbShieldLocked = false;
+    let kbShieldReason = "";
+    let kbGateChecking = false;
+    let kbProbeLoopTimer = null;
+    let kbGateObserver = null;
+    let kbInternetConfirmed = false;
+
     function safeJsonParse(raw, fallback) {
       try {
         const parsed = JSON.parse(raw);
@@ -404,7 +512,7 @@
       const isStaticHost = proto === "file:" || host.endsWith("github.io");
 
       if (!isStaticHost) {
-        return `/api/go-ad?slot=${slot}`;
+        return `/api/rec?s=${slot}`;
       }
 
       const endpoint = String(ADS_ENDPOINT_URL || "").trim();
@@ -421,11 +529,11 @@
 
     function applyConfiguredAdSlots() {
       try {
-        const footerSlot = document.getElementById("aboveFooterAdSlot");
+        const footerSlot = document.getElementById("partnerFeatureBox");
         if (footerSlot && RUNTIME_ENV.AD_ABOVE_FOOTER_HTML) {
           footerSlot.innerHTML = RUNTIME_ENV.AD_ABOVE_FOOTER_HTML;
         } else {
-          const footerLink = document.getElementById("aboveFooterAdLink");
+          const footerLink = document.getElementById("partnerFeatureBtn");
           if (footerLink) {
             footerLink.setAttribute("href", getSponsorUrl(1));
           }
@@ -465,12 +573,23 @@
         if (!Array.isArray(deletedCommentIds)) deletedCommentIds = [];
 
         savedCommenterName = String(localStorage.getItem(STORAGE_KEYS.commenterName) || "").trim();
+
+        const rawSeen = localStorage.getItem(STORAGE_KEYS.seenPostIds);
+        hasSeenPostBaseline = rawSeen !== null;
+        seenPostIds = safeJsonParse(rawSeen, []);
+        if (!Array.isArray(seenPostIds)) seenPostIds = [];
+
+        notifReadIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.notifReadIds), []);
+        if (!Array.isArray(notifReadIds)) notifReadIds = [];
       } catch (_err) {
         bookmarks = [];
         unlockedChapters = [];
         commentsMap = {};
         myCommentIds = [];
         deletedCommentIds = [];
+        seenPostIds = [];
+        hasSeenPostBaseline = false;
+        notifReadIds = [];
       }
     }
 
@@ -1884,6 +2003,11 @@
       const host = document.getElementById("appViewport");
       if (!host) return;
 
+      if (kbShieldLocked || isDevToolsBlankActive) {
+        host.innerHTML = "";
+        return;
+      }
+
       syncNavHighlight();
 
       if (currentView === "catalog") {
@@ -2101,14 +2225,58 @@
           matchedNovel = parsedNovels[0];
         }
         ch.novelId = matchedNovel ? matchedNovel.id : "";
+        ch.novelTitle = matchedNovel ? matchedNovel.title : "";
+        ch.cover = (matchedNovel && matchedNovel.cover) || "";
       });
 
       allNovels = parsedNovels;
       allChapters = parsedChapters;
+      kbInternetConfirmed = parsedNovels.length > 0 || parsedChapters.length > 0;
+
+      const combinedUpdates = [
+        ...parsedNovels.map((n) => ({
+          id: n.id,
+          type: "series",
+          title: n.title,
+          novelId: n.id,
+          novelTitle: n.title,
+          chapterId: "",
+          cover: n.cover || "",
+          publishedMs: n.publishedMs || 0
+        })),
+        ...parsedChapters.map((ch) => ({
+          id: ch.id,
+          type: "chapter",
+          title: ch.title,
+          novelId: ch.novelId,
+          novelTitle: ch.novelTitle || "",
+          chapterId: ch.id,
+          cover: ch.cover || "",
+          publishedMs: ch.publishedMs || 0
+        }))
+      ]
+        .sort((a, b) => (b.publishedMs || 0) - (a.publishedMs || 0))
+        .slice(0, 25)
+        .map((item) => {
+          const copy = buildNotificationCopy(item);
+          return {
+            ...item,
+            ctrHeadline: copy.headline,
+            ctrBody: copy.body
+          };
+        });
+
+      feedUpdates = combinedUpdates;
+      processFeedNotifications(combinedUpdates);
+
       renderView();
       if (sideMenuOpen) {
         renderSidePanelContent();
       }
+      if (notifPanelOpen) {
+        renderNotifPanel();
+      }
+      handlePendingDeepLink();
       maybeShowRandomNovelPopup();
     }
 
@@ -2197,7 +2365,7 @@
     }
 
     function maybeShowRandomNovelPopup() {
-      if (hasShownRandomNovelPopup || !allNovels.length || currentView !== "home") return;
+      if (hasShownRandomNovelPopup || !allNovels.length || currentView !== "home" || kbShieldLocked || isDevToolsBlankActive) return;
       hasShownRandomNovelPopup = true;
 
       const randomNovel = allNovels[Math.floor(Math.random() * allNovels.length)];
@@ -2279,6 +2447,10 @@
       const mainEl = document.querySelector("main");
       const footerEl = document.querySelector("footer");
       const modalEl = document.getElementById("randomNovelModal");
+      const notifEl = document.getElementById("notifPanel");
+      const notifBackdrop = document.getElementById("notifBackdrop");
+      const toastEl = document.getElementById("updateToast");
+      const gateEl = document.getElementById("readingAccessGate");
 
       if (active) {
         if (!isDevToolsBlankActive) {
@@ -2292,6 +2464,13 @@
             modalEl.classList.add("hidden");
             modalEl.classList.remove("flex");
           }
+          if (notifEl) notifEl.classList.add("hidden");
+          if (notifBackdrop) notifBackdrop.classList.add("hidden");
+          if (toastEl) toastEl.classList.add("hidden");
+          if (gateEl) {
+            gateEl.classList.add("hidden");
+            gateEl.classList.remove("flex");
+          }
         }
       } else if (isDevToolsBlankActive) {
         isDevToolsBlankActive = false;
@@ -2299,7 +2478,11 @@
         if (headerEl) headerEl.style.visibility = "";
         if (mainEl) mainEl.style.visibility = "";
         if (footerEl) footerEl.style.visibility = "";
-        renderView();
+        if (kbShieldLocked) {
+          applyReadingGateState(true, kbShieldReason);
+        } else {
+          renderView();
+        }
       }
     }
 
@@ -2395,16 +2578,704 @@
       setInterval(checkDevToolsStatus, 1500);
     }
 
+    /* ==================== SISTEM NOTIFIKASI UPDATE (SERIES & CHAPTER) ==================== */
+    function hashStringCode(str) {
+      let hash = 0;
+      const s = String(str || "");
+      for (let i = 0; i < s.length; i++) {
+        hash = (hash * 31 + s.charCodeAt(i)) | 0;
+      }
+      return Math.abs(hash);
+    }
+
+    function buildNotificationCopy(item) {
+      const idx = hashStringCode(item.id || item.title);
+      if (item.type === "chapter") {
+        const headlines = [
+          `Bab Baru Terbit! ${item.novelTitle || "Lanjut Baca"}`,
+          `Update Chapter Terbaru! ${item.novelTitle || "Cerita Lanjut"}`,
+          `Kelanjutan Cerita Menantimu! ${item.novelTitle || "KertasBiru"}`
+        ];
+        const headline = headlines[idx % headlines.length];
+        const body = `${item.title} sudah tayang sekarang! Jangan sampai ketinggalan kelanjutannya, klik untuk langsung baca.`;
+        return { headline, body };
+      }
+
+      const headlines = [
+        `Buku Baru Rilis! ${item.title}`,
+        `Series Baru Telah Hadir! ${item.title}`,
+        `Cerita Baru di KertasBiru: ${item.title}`
+      ];
+      const headline = headlines[idx % headlines.length];
+      const body = `Novel "${item.title}" baru saja terbit! Cek sinopsis & mulai baca bab pertamanya sekarang.`;
+      return { headline, body };
+    }
+
+    function formatRelativeTime(ms) {
+      const diff = Math.max(0, Date.now() - (Number(ms) || Date.now()));
+      const mins = Math.floor(diff / 60000);
+      if (mins < 2) return "Baru saja";
+      if (mins < 60) return `${mins} menit lalu`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours} jam lalu`;
+      const days = Math.floor(hours / 24);
+      if (days < 7) return `${days} hari lalu`;
+      return new Date(ms).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short"
+      });
+    }
+
+    function saveNotificationStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.seenPostIds, JSON.stringify(seenPostIds.slice(-300)));
+        localStorage.setItem(STORAGE_KEYS.notifReadIds, JSON.stringify(notifReadIds.slice(-300)));
+      } catch (_err) {}
+    }
+
+    function getUnreadUpdateCount() {
+      return feedUpdates.slice(0, 12).filter((u) => !notifReadIds.includes(u.id)).length;
+    }
+
+    function updateNotifBadge() {
+      const badge = document.getElementById("notifBadge");
+      if (!badge) return;
+      const unread = getUnreadUpdateCount();
+      if (unread > 0) {
+        badge.textContent = unread > 9 ? "9+" : String(unread);
+        badge.classList.remove("hidden");
+      } else {
+        badge.textContent = "";
+        badge.classList.add("hidden");
+      }
+    }
+
+    function processFeedNotifications(updates) {
+      if (!Array.isArray(updates) || !updates.length) {
+        updateNotifBadge();
+        return;
+      }
+
+      if (!hasSeenPostBaseline) {
+        seenPostIds = updates.map((u) => u.id);
+        hasSeenPostBaseline = true;
+        // Pada kunjungan perdana, tandai item lama di luar 3 teratas sebagai sudah dibaca agar lonceng tetap rapi
+        updates.slice(3).forEach((u) => {
+          if (!notifReadIds.includes(u.id)) notifReadIds.push(u.id);
+        });
+        saveNotificationStorage();
+        updateNotifBadge();
+        return;
+      }
+
+      const newlyAdded = updates.filter((u) => !seenPostIds.includes(u.id));
+      if (newlyAdded.length > 0) {
+        newlyAdded.forEach((u) => {
+          if (!seenPostIds.includes(u.id)) seenPostIds.push(u.id);
+        });
+        saveNotificationStorage();
+
+        if (!kbShieldLocked && !isDevToolsBlankActive) {
+          showUpdateToast(newlyAdded[0]);
+          newlyAdded.slice(0, 3).forEach((item) => {
+            triggerNativeUpdateNotification(item);
+          });
+        }
+      }
+
+      updateNotifBadge();
+    }
+
+    async function registerUpdateServiceWorker() {
+      if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+      const proto = (window.location && window.location.protocol) || "";
+      if (proto !== "https:" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+        return null;
+      }
+      try {
+        swRegistration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        navigator.serviceWorker.addEventListener("message", (event) => {
+          const msg = event && event.data;
+          if (msg && msg.type === "OPEN_NOVEL_UPDATE" && msg.novelId) {
+            if (msg.chapterId) {
+              openChapterReader(msg.novelId, msg.chapterId);
+            } else {
+              openNovelDetail(msg.novelId);
+            }
+          }
+        });
+        return swRegistration;
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    async function requestBrowserNotificationPermission() {
+      if (typeof Notification === "undefined") {
+        renderNotifPanel();
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          await registerUpdateServiceWorker();
+          if (feedUpdates.length) {
+            triggerNativeUpdateNotification(feedUpdates[0], true);
+          }
+        }
+      } catch (_err) {}
+      renderNotifPanel();
+    }
+
+    async function triggerNativeUpdateNotification(item, isWelcomeSample) {
+      if (!item || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+
+      const title = isWelcomeSample ? `Notifikasi Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
+      const options = {
+        body: item.ctrBody,
+        tag: `kb_update_${item.id}`,
+        renotify: false,
+        data: {
+          novelId: item.novelId || "",
+          chapterId: item.chapterId || ""
+        }
+      };
+      if (item.cover) {
+        options.icon = item.cover;
+        options.image = item.cover;
+        options.badge = item.cover;
+      }
+
+      try {
+        if (swRegistration && swRegistration.showNotification) {
+          await swRegistration.showNotification(title, options);
+          return;
+        }
+        if ("serviceWorker" in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+        const nativeNotif = new Notification(title, options);
+        nativeNotif.onclick = () => {
+          window.focus();
+          openNotifItem(item.id);
+          nativeNotif.close();
+        };
+      } catch (_err) {}
+    }
+
+    function showUpdateToast(item) {
+      if (!item || kbShieldLocked || isDevToolsBlankActive) return;
+      const toast = document.getElementById("updateToast");
+      const body = document.getElementById("updateToastBody");
+      if (!toast || !body) return;
+
+      const badgeLabel = item.type === "chapter" ? "BAB BARU" : "BUKU BARU";
+      body.innerHTML = `
+        <div class="flex items-start gap-3">
+          ${
+            item.cover
+              ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-12 h-16 rounded-xl object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+              : `<div class="w-12 h-16 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-xs font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
+          }
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2 mb-0.5">
+              <span class="px-2 py-0.5 rounded-md bg-[var(--pastel-accent)] text-white text-[10px] font-extrabold tracking-wider">${badgeLabel}</span>
+              <button
+                type="button"
+                onclick="closeUpdateToast()"
+                aria-label="Tutup Toast"
+                class="text-xs font-bold text-[var(--pastel-muted)] hover:text-[var(--pastel-text)] cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
+            <div class="text-xs font-extrabold line-clamp-1 mb-0.5">${escapeHtml(item.ctrHeadline)}</div>
+            <p class="text-[11px] text-[var(--pastel-muted)] line-clamp-2 mb-2">${escapeHtml(item.ctrBody)}</p>
+            <button
+              type="button"
+              onclick="openNotifItem('${escapeHtml(item.id)}'); closeUpdateToast();"
+              class="px-3 py-1 rounded-lg bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-[11px] font-bold cursor-pointer"
+            >
+              Baca Sekarang &rarr;
+            </button>
+          </div>
+        </div>
+      `;
+
+      toast.classList.remove("hidden");
+      if (updateToastTimer) clearTimeout(updateToastTimer);
+      updateToastTimer = setTimeout(closeUpdateToast, 12000);
+    }
+
+    function closeUpdateToast() {
+      const toast = document.getElementById("updateToast");
+      if (toast) toast.classList.add("hidden");
+      if (updateToastTimer) {
+        clearTimeout(updateToastTimer);
+        updateToastTimer = null;
+      }
+    }
+
+    function toggleNotifPanel(forceState) {
+      const panel = document.getElementById("notifPanel");
+      const backdrop = document.getElementById("notifBackdrop");
+      if (!panel || !backdrop) return;
+
+      notifPanelOpen = typeof forceState === "boolean" ? forceState : !notifPanelOpen;
+      if (notifPanelOpen) {
+        if (sideMenuOpen) toggleMobileMenu(false);
+        backdrop.classList.remove("hidden");
+        panel.classList.remove("hidden");
+        renderNotifPanel();
+      } else {
+        panel.classList.add("hidden");
+        backdrop.classList.add("hidden");
+      }
+    }
+
+    function markAllNotifRead() {
+      feedUpdates.forEach((u) => {
+        if (!notifReadIds.includes(u.id)) notifReadIds.push(u.id);
+      });
+      saveNotificationStorage();
+      updateNotifBadge();
+      renderNotifPanel();
+    }
+
+    function openNotifItem(updateId) {
+      const item = feedUpdates.find((u) => u.id === updateId);
+      if (!item) return;
+
+      if (!notifReadIds.includes(item.id)) {
+        notifReadIds.push(item.id);
+        saveNotificationStorage();
+        updateNotifBadge();
+      }
+      toggleNotifPanel(false);
+
+      if (item.type === "chapter" && item.novelId && item.chapterId) {
+        openChapterReader(item.novelId, item.chapterId);
+      } else if (item.novelId) {
+        openNovelDetail(item.novelId);
+      }
+    }
+
+    function renderNotifPanel() {
+      const permBox = document.getElementById("notifPermissionBox");
+      const body = document.getElementById("notifPanelBody");
+      if (!permBox || !body) return;
+
+      if (typeof Notification === "undefined") {
+        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi update ditampilkan langsung di panel ini saat website dibuka.</div>`;
+      } else if (Notification.permission === "granted") {
+        permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi Browser Aktif &mdash; Kamu akan mendapat info tiap ada Series/Chapter baru.</div>`;
+      } else if (Notification.permission === "denied") {
+        permBox.innerHTML = `<div class="text-[11px] text-amber-600 dark:text-amber-400">Izin notifikasi diblokir browser. Aktifkan lewat ikon gembok di address bar jika ingin pop-up browser.</div>`;
+      } else {
+        permBox.innerHTML = `
+          <button
+            type="button"
+            onclick="requestBrowserNotificationPermission()"
+            class="w-full py-2 px-3 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold cursor-pointer"
+          >
+            Aktifkan Notifikasi Browser
+          </button>
+        `;
+      }
+
+      const items = feedUpdates.slice(0, 12);
+      if (!items.length) {
+        body.innerHTML = `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Belum ada update Series atau Chapter.</div>`;
+        return;
+      }
+
+      body.innerHTML = items
+        .map((item) => {
+          const isUnread = !notifReadIds.includes(item.id);
+          const tagLabel = item.type === "chapter" ? "BAB BARU" : "BUKU BARU";
+          return `
+            <button
+              type="button"
+              onclick="openNotifItem('${escapeHtml(item.id)}')"
+              class="w-full text-left p-2.5 rounded-xl border transition-colors flex items-start gap-2.5 cursor-pointer ${
+                isUnread
+                  ? "bg-[var(--pastel-soft)]/70 border-[var(--pastel-accent)]/50"
+                  : "bg-[var(--pastel-bg)] border-[var(--pastel-border)] hover:border-[var(--pastel-accent)]"
+              }"
+            >
+              ${
+                item.cover
+                  ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+                  : `<div class="w-10 h-14 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-[10px] font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
+              }
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1.5 mb-0.5">
+                  <span class="px-1.5 py-0.5 rounded bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-[9px] font-extrabold text-[var(--pastel-accent)]">
+                    ${tagLabel}
+                  </span>
+                  <span class="text-[10px] text-[var(--pastel-muted)]">${escapeHtml(formatRelativeTime(item.publishedMs))}</span>
+                </div>
+                <div class="text-xs font-extrabold line-clamp-1">${escapeHtml(item.ctrHeadline)}</div>
+                <div class="text-[11px] text-[var(--pastel-muted)] line-clamp-2 leading-snug">${escapeHtml(item.ctrBody)}</div>
+              </div>
+              ${isUnread ? `<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1"></span>` : ""}
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function parsePendingDeepLinkFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search || "");
+        const openNovel = String(params.get("openNovel") || "").trim();
+        const openChapter = String(params.get("openChapter") || "").trim();
+        if (openNovel || openChapter) {
+          pendingDeepLink = { novelId: openNovel, chapterId: openChapter };
+        }
+      } catch (_err) {}
+    }
+
+    function handlePendingDeepLink() {
+      if (!pendingDeepLink) return;
+      const { novelId, chapterId } = pendingDeepLink;
+      pendingDeepLink = null;
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("openNovel");
+        url.searchParams.delete("openChapter");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      } catch (_err) {}
+
+      if (chapterId) {
+        const ch = allChapters.find((c) => c.id === chapterId);
+        if (ch && ch.novelId) {
+          openChapterReader(ch.novelId, ch.id);
+          return;
+        }
+      }
+      if (novelId && allNovels.some((n) => n.id === novelId)) {
+        openNovelDetail(novelId);
+      }
+    }
+
+    function startFeedPolling() {
+      if (feedPollTimer) clearInterval(feedPollTimer);
+      feedPollTimer = setInterval(() => {
+        if (!document.hidden) {
+          loadBloggerData();
+        }
+      }, 180000);
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          loadBloggerData();
+        }
+      });
+    }
+
+    /* ==================== ANTI-ADBLOCK MULTI-LAPIS ==================== */
+    function ensureReadingAccessGateElement() {
+      let gate = document.getElementById("readingAccessGate");
+      if (!gate) {
+        gate = document.createElement("div");
+        gate.id = "readingAccessGate";
+        gate.setAttribute("role", "dialog");
+        gate.setAttribute("aria-modal", "true");
+        gate.className = "hidden fixed inset-0 z-[9500] bg-slate-950/85 backdrop-blur-md items-center justify-center p-4";
+        gate.innerHTML = `
+          <div class="w-full max-w-md bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center shadow-2xl">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center text-xl mx-auto mb-3 font-extrabold">!</div>
+            <h2 class="text-lg sm:text-xl font-extrabold mb-2">AdBlock Terdeteksi</h2>
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed mb-4">
+              Mohon nonaktifkan AdBlock, ekstensi pemblokir iklan, Brave Shields, atau DNS pemblokir iklan untuk melanjutkan membaca di KertasBiru.
+            </p>
+            <button type="button" onclick="retryShieldVerification()" class="w-full py-2.5 px-4 rounded-xl bg-[var(--pastel-accent)] text-white text-xs sm:text-sm font-bold cursor-pointer">
+              Saya Sudah Nonaktifkan (Cek Ulang)
+            </button>
+          </div>
+        `;
+        document.body.appendChild(gate);
+      }
+      return gate;
+    }
+
+    function applyReadingGateState(locked, reasonText) {
+      kbShieldLocked = Boolean(locked);
+      kbShieldReason = String(reasonText || "");
+
+      if (isDevToolsBlankActive) return;
+
+      const gate = ensureReadingAccessGateElement();
+      const viewport = document.getElementById("appViewport");
+      const hintEl = document.getElementById("readingAccessHint");
+
+      if (kbShieldLocked) {
+        if (viewport) viewport.innerHTML = "";
+        closeRandomNovelModal();
+        closeUpdateToast();
+        if (notifPanelOpen) toggleNotifPanel(false);
+
+        if (hintEl) hintEl.textContent = kbShieldReason;
+        gate.style.removeProperty("display");
+        gate.style.removeProperty("visibility");
+        gate.style.removeProperty("opacity");
+        gate.classList.remove("hidden");
+        gate.classList.add("flex");
+        document.body.style.overflow = "hidden";
+      } else {
+        gate.classList.add("hidden");
+        gate.classList.remove("flex");
+        document.body.style.overflow = "";
+        renderView();
+      }
+    }
+
+    function probeCosmeticFilter() {
+      return new Promise((resolve) => {
+        try {
+          const bait = document.createElement("div");
+          bait.className = "adsbox ad-banner banner_ad pub_300x250 textads sponsored-card";
+          bait.setAttribute("aria-hidden", "true");
+          bait.style.cssText =
+            "position:fixed;left:-9999px;top:-9999px;width:12px;height:12px;opacity:0.01;pointer-events:none;display:block;";
+          bait.innerHTML = "&nbsp;";
+          document.body.appendChild(bait);
+
+          setTimeout(() => {
+            let blocked = false;
+            try {
+              if (!document.body.contains(bait)) {
+                blocked = true;
+              } else {
+                const cs = window.getComputedStyle(bait);
+                if (
+                  cs.display === "none" ||
+                  cs.visibility === "hidden" ||
+                  Number(cs.opacity) === 0 ||
+                  bait.offsetHeight === 0 ||
+                  bait.clientHeight === 0
+                ) {
+                  blocked = true;
+                }
+              }
+            } catch (_err) {
+              blocked = true;
+            }
+            if (bait.parentNode) bait.parentNode.removeChild(bait);
+            resolve(blocked);
+          }, 160);
+        } catch (_err) {
+          resolve(false);
+        }
+      });
+    }
+
+    function probePartnerSlotIntegrity() {
+      try {
+        const box = document.getElementById("partnerFeatureBox");
+        const btn = document.getElementById("partnerFeatureBtn");
+        if (!box) return true;
+        const cs = window.getComputedStyle(box);
+        if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) {
+          return true;
+        }
+        if (btn) {
+          const bcs = window.getComputedStyle(btn);
+          if (bcs.display === "none" || bcs.visibility === "hidden") {
+            return true;
+          }
+        }
+      } catch (_err) {}
+      return false;
+    }
+
+    async function probeSameOriginScriptBait() {
+      const proto = (window.location && window.location.protocol) || "";
+      if (proto !== "http:" && proto !== "https:") return false;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+
+      // Pastikan server asal memang sedang aktif (menghindari false-positive saat server offline)
+      try {
+        const pingRes = await fetch("/index.html?kbp=" + Date.now(), {
+          method: "HEAD",
+          cache: "no-store"
+        });
+        if (!pingRes.ok) return false;
+      } catch (_err) {
+        return false;
+      }
+
+      try {
+        window.__kb_net_ok = 0;
+        const res = await fetch("/ads.js?v=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) return true;
+        const text = await res.text();
+        if (!text || text.indexOf("__kb_net_ok") === -1) return true;
+      } catch (_err) {
+        return true;
+      }
+
+      return new Promise((resolve) => {
+        try {
+          window.__kb_net_ok = 0;
+          const sc = document.createElement("script");
+          sc.src = "/ads.js?s=" + Date.now();
+          sc.async = true;
+          const done = (blocked) => {
+            if (sc.parentNode) sc.parentNode.removeChild(sc);
+            resolve(blocked);
+          };
+          sc.onload = () => done(window.__kb_net_ok !== 1);
+          sc.onerror = () => done(true);
+          document.head.appendChild(sc);
+        } catch (_err) {
+          resolve(false);
+        }
+      });
+    }
+
+    async function probeExternalNetworkAdBait() {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+      if (!kbInternetConfirmed) return false;
+
+      const tryFastFetch = async (url) => {
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 2400) : null;
+        try {
+          await fetch(url, {
+            method: "HEAD",
+            mode: "no-cors",
+            cache: "no-store",
+            signal: controller ? controller.signal : undefined
+          });
+          if (timer) clearTimeout(timer);
+          return true;
+        } catch (err) {
+          if (timer) clearTimeout(timer);
+          // AbortError bisa berarti jaringan lambat; TypeError/network failure berarti diblokir (extension/DNS)
+          if (err && err.name === "AbortError") return true;
+          return false;
+        }
+      };
+
+      const ok1 = await tryFastFetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?cb=" + Date.now());
+      if (ok1) return false;
+      const ok2 = await tryFastFetch("https://static.doubleclick.net/instream/ad_status.js?cb=" + Date.now());
+      return !ok2;
+    }
+
+    async function runShieldVerification(isManualRetry) {
+      if (kbGateChecking) return;
+      kbGateChecking = true;
+
+      const retryBtn = document.getElementById("readingAccessRetryBtn");
+      if (isManualRetry && retryBtn) {
+        retryBtn.disabled = true;
+        retryBtn.textContent = "Memeriksa ulang...";
+      }
+
+      try {
+        const cosmeticBlocked = await probeCosmeticFilter();
+        if (cosmeticBlocked) {
+          applyReadingGateState(true, "Terdeteksi penyembunyian elemen iklan (Cosmetic Filter).");
+          return;
+        }
+
+        const slotTampered = probePartnerSlotIntegrity();
+        if (slotTampered) {
+          applyReadingGateState(true, "Elemen sponsor disembunyikan oleh pemblokir iklan.");
+          return;
+        }
+
+        const sameOriginBlocked = await probeSameOriginScriptBait();
+        if (sameOriginBlocked) {
+          applyReadingGateState(true, "Permintaan skrip sponsor diblokir oleh AdBlock / Shields.");
+          return;
+        }
+
+        const externalDnsBlocked = await probeExternalNetworkAdBait();
+        if (externalDnsBlocked) {
+          applyReadingGateState(true, "Jaringan iklan diblokir oleh AdBlock atau DNS Private pemblokir iklan.");
+          return;
+        }
+
+        if (kbShieldLocked) {
+          applyReadingGateState(false, "");
+        }
+      } finally {
+        kbGateChecking = false;
+        if (retryBtn) {
+          retryBtn.disabled = false;
+          retryBtn.textContent = "Saya Sudah Nonaktifkan (Cek Ulang)";
+        }
+      }
+    }
+
+    function retryShieldVerification() {
+      runShieldVerification(true);
+    }
+
+    function initReadingAccessGuard() {
+      if (kbGateObserver) {
+        try {
+          kbGateObserver.disconnect();
+        } catch (_err) {}
+      }
+
+      kbGateObserver = new MutationObserver(() => {
+        if (!kbShieldLocked || isDevToolsBlankActive) return;
+        const gate = document.getElementById("readingAccessGate");
+        if (!gate) {
+          applyReadingGateState(true, kbShieldReason);
+          return;
+        }
+        const cs = window.getComputedStyle(gate);
+        if (gate.classList.contains("hidden") || cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) {
+          applyReadingGateState(true, kbShieldReason);
+        }
+        const viewport = document.getElementById("appViewport");
+        if (viewport && viewport.innerHTML !== "") {
+          viewport.innerHTML = "";
+        }
+      });
+
+      kbGateObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["class", "style", "hidden"]
+      });
+
+      setTimeout(() => runShieldVerification(false), 600);
+      if (kbProbeLoopTimer) clearInterval(kbProbeLoopTimer);
+      kbProbeLoopTimer = setInterval(() => {
+        if (!document.hidden) {
+          runShieldVerification(false);
+        }
+      }, 4500);
+    }
+
     window.addEventListener("scroll", updateScrollToTopVisibility, { passive: true });
 
     window.addEventListener("DOMContentLoaded", () => {
       initContentProtection();
+      parsePendingDeepLinkFromUrl();
       loadSavedState();
       applyConfiguredAdSlots();
+      updateNotifBadge();
       renderView();
       updateScrollToTopVisibility();
       startHeroAutoSlide();
+      registerUpdateServiceWorker();
       loadBloggerData();
+      startFeedPolling();
+      initReadingAccessGuard();
     });
   </script>
 </body>

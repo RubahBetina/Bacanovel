@@ -8,5 +8,7 @@ const distDir = path.join(__dirname, "dist");
 
 fs.mkdirSync(distDir, { recursive: true });
 fs.copyFileSync(path.join(__dirname, "index.html"), path.join(distDir, "index.html"));
+fs.copyFileSync(path.join(__dirname, "sw.js"), path.join(distDir, "sw.js"));
+fs.copyFileSync(path.join(__dirname, "ads.js"), path.join(distDir, "ads.js"));
 
-console.log("Build complete: dist/index.html");
+console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js");

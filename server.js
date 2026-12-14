@@ -90,9 +90,10 @@ function extractAdUrlFromAppsScriptBody(rawText) {
   return "";
 }
 
-app.get("/api/go-ad", async (req, res) => {
+async function handleSponsorRedirect(req, res) {
   const endpoint = String(process.env.ADS_ENDPOINT_URL || DEFAULT_ADS_ENDPOINT).trim();
-  const slot = Math.abs(Number(req.query && req.query.slot) || 0);
+  const rawSlot = (req.query && (req.query.s ?? req.query.slot)) || 0;
+  const slot = Math.abs(Number(rawSlot) || 0);
   let targetUrl = "";
 
   if (endpoint) {
@@ -114,6 +115,22 @@ app.get("/api/go-ad", async (req, res) => {
 
   res.setHeader("Cache-Control", "no-store");
   return res.redirect(302, targetUrl);
+}
+
+app.get("/api/go-ad", handleSponsorRedirect);
+app.get("/api/rec", handleSponsorRedirect);
+
+app.get("/ads.js", (_req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  return res.send("window.__kb_net_ok = 1;\n");
+});
+
+app.get("/sw.js", (_req, res) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.setHeader("Cache-Control", "no-store");
+  return res.sendFile(path.join(__dirname, "sw.js"));
 });
 
 app.use(express.static(__dirname));
