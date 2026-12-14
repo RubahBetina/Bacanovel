@@ -44,6 +44,22 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      user-select: none;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+    }
+
+    input,
+    textarea {
+      user-select: text;
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+    }
+
+    img {
+      -webkit-user-drag: none;
     }
 
     .no-scrollbar::-webkit-scrollbar {
@@ -66,6 +82,13 @@
   </style>
 </head>
 <body>
+  <!-- Layar Blank Perlindungan Saat Inspect Element / DevTools Terbuka -->
+  <div
+    id="devtoolsBlankShield"
+    aria-hidden="true"
+    class="hidden fixed inset-0 z-[9999] bg-[var(--pastel-bg)]"
+  ></div>
+
   <!-- Header Atas -->
   <header class="bg-[var(--pastel-card)] border-b border-[var(--pastel-border)] sticky top-0 z-30">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2.5">
@@ -273,7 +296,11 @@
     const RUNTIME_ENV = Object.freeze({
       BLOGGER_FEED_URL:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.BLOGGER_FEED_URL) ||
-        "https://bacanovelkudongah.blogspot.com",
+        atob("aHR0cHM6Ly9iYWNhbm92ZWxrdWRvbmdhaC5ibG9nc3BvdC5jb20="),
+      // Isi dengan URL Web App Google Apps Script jika ingin menyembunyikan URL Blogger di GitHub Pages statis
+      FEED_ENDPOINT_URL:
+        (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.FEED_ENDPOINT_URL) ||
+        "",
       COMMENTS_ENDPOINT_URL:
         (typeof window !== "undefined" && window.__ENV__ && window.__ENV__.COMMENTS_ENDPOINT_URL) ||
         "https://script.google.com/macros/s/AKfycbzK71aaqxukwf-j6Br2LsBhfijYBS1ciL73DOKaOaUVg7hPnHCTXkigvzUQzAm7yNW6ig/exec",
@@ -293,6 +320,7 @@
     });
 
     const BLOGGER_FEED_URL = RUNTIME_ENV.BLOGGER_FEED_URL;
+    const FEED_ENDPOINT_URL = RUNTIME_ENV.FEED_ENDPOINT_URL;
     const COMMENTS_ENDPOINT_URL = RUNTIME_ENV.COMMENTS_ENDPOINT_URL;
     const ADS_ENDPOINT_URL = RUNTIME_ENV.ADS_ENDPOINT_URL;
     const STORAGE_KEYS = {
@@ -2087,7 +2115,7 @@
       parseBloggerEntries(entries);
     }
 
-    function loadBloggerData() {
+    function loadBloggerDirectFallback() {
       const baseUrl = String(BLOGGER_FEED_URL || "").replace(/\/+$/, "");
       if (!baseUrl) {
         renderView();
@@ -2099,7 +2127,11 @@
         const script = document.createElement("script");
         script.src = jsonpUrl;
         script.async = true;
+        script.onload = function () {
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
         script.onerror = function () {
+          if (script.parentNode) script.parentNode.removeChild(script);
           fetch(`${baseUrl}/feeds/posts/default?alt=json&max-results=100`)
             .then((res) => (res.ok ? res.json() : null))
             .then((json) => {
@@ -2117,6 +2149,36 @@
       } catch (_err) {
         renderView();
       }
+    }
+
+    async function loadBloggerData() {
+      const proxyEndpoint = String(FEED_ENDPOINT_URL || "").trim();
+      if (proxyEndpoint) {
+        try {
+          const sep = proxyEndpoint.includes("?") ? "&" : "?";
+          const res = await fetch(`${proxyEndpoint}${sep}action=feed`, { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            if (json && json.feed && Array.isArray(json.feed.entry)) {
+              parseBloggerEntries(json.feed.entry);
+              return;
+            }
+          }
+        } catch (_err) {}
+      }
+
+      try {
+        const res = await fetch("/api/feed", { cache: "no-store" });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.feed && Array.isArray(json.feed.entry)) {
+            parseBloggerEntries(json.feed.entry);
+            return;
+          }
+        }
+      } catch (_err) {}
+
+      loadBloggerDirectFallback();
     }
 
     function closeRandomNovelModal() {
@@ -2200,9 +2262,136 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    let isDevToolsBlankActive = false;
+
+    function isEditableTarget(target) {
+      if (!target || !target.tagName) return false;
+      const tag = target.tagName.toUpperCase();
+      return tag === "INPUT" || tag === "TEXTAREA" || Boolean(target.isContentEditable);
+    }
+
+    function setBlankShieldState(active) {
+      const shield = document.getElementById("devtoolsBlankShield");
+      const viewport = document.getElementById("appViewport");
+      const headerEl = document.querySelector("header");
+      const mainEl = document.querySelector("main");
+      const footerEl = document.querySelector("footer");
+      const modalEl = document.getElementById("randomNovelModal");
+
+      if (active) {
+        if (!isDevToolsBlankActive) {
+          isDevToolsBlankActive = true;
+          if (shield) shield.classList.remove("hidden");
+          if (viewport) viewport.innerHTML = "";
+          if (headerEl) headerEl.style.visibility = "hidden";
+          if (mainEl) mainEl.style.visibility = "hidden";
+          if (footerEl) footerEl.style.visibility = "hidden";
+          if (modalEl) {
+            modalEl.classList.add("hidden");
+            modalEl.classList.remove("flex");
+          }
+        }
+      } else if (isDevToolsBlankActive) {
+        isDevToolsBlankActive = false;
+        if (shield) shield.classList.add("hidden");
+        if (headerEl) headerEl.style.visibility = "";
+        if (mainEl) mainEl.style.visibility = "";
+        if (footerEl) footerEl.style.visibility = "";
+        renderView();
+      }
+    }
+
+    function checkDevToolsStatus() {
+      let detected = false;
+      try {
+        if (window.self === window.top) {
+          const widthDiff = window.outerWidth - window.innerWidth;
+          const heightDiff = window.outerHeight - window.innerHeight;
+          if (widthDiff > 180 || heightDiff > 180) {
+            detected = true;
+          }
+        }
+      } catch (_err) {}
+
+      if (!detected) {
+        try {
+          const t0 = performance.now();
+          debugger;
+          if (performance.now() - t0 > 120) {
+            detected = true;
+          }
+        } catch (_err) {}
+      }
+
+      setBlankShieldState(detected);
+    }
+
+    function initContentProtection() {
+      document.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+      });
+
+      document.addEventListener("copy", (e) => {
+        if (!isEditableTarget(e.target)) {
+          e.preventDefault();
+          if (e.clipboardData) {
+            try {
+              e.clipboardData.setData("text/plain", "");
+            } catch (_err) {}
+          }
+        }
+      });
+
+      document.addEventListener("cut", (e) => {
+        if (!isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      });
+
+      document.addEventListener("selectstart", (e) => {
+        if (!isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      });
+
+      document.addEventListener("dragstart", (e) => {
+        if (!isEditableTarget(e.target)) {
+          e.preventDefault();
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        const key = String(e.key || "").toUpperCase();
+        const ctrlOrCmd = e.ctrlKey || e.metaKey;
+
+        // Blokir F12 & shortcut DevTools / View Source / Save / Print
+        if (
+          e.key === "F12" ||
+          e.keyCode === 123 ||
+          (ctrlOrCmd && e.shiftKey && (key === "I" || key === "J" || key === "C" || key === "K")) ||
+          (ctrlOrCmd && e.altKey && (key === "I" || key === "J" || key === "C" || key === "U")) ||
+          (ctrlOrCmd && (key === "U" || key === "S" || key === "P"))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+
+        // Blokir Ctrl+C / Ctrl+X / Ctrl+A di luar input & textarea
+        if (ctrlOrCmd && (key === "C" || key === "X" || key === "A") && !isEditableTarget(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+
+      checkDevToolsStatus();
+      setInterval(checkDevToolsStatus, 1500);
+    }
+
     window.addEventListener("scroll", updateScrollToTopVisibility, { passive: true });
 
     window.addEventListener("DOMContentLoaded", () => {
+      initContentProtection();
       loadSavedState();
       applyConfiguredAdSlots();
       renderView();

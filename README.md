@@ -1,16 +1,32 @@
 # KertasBiru — Bacanovel
 
-Platform baca novel berbasis **Blogger Feed** dan **Google Sheets + Google Apps Script** (untuk komentar berbalas, hapus komentar, dan manajemen link sponsor acak tanpa mengekspos daftar link di repositori GitHub).
+Website baca novel yang isinya diambil dari **Blogger**, sedangkan komentar dan link iklannya diatur lewat **Google Sheets** (mirip Excel).
+
+---
+
+## Cara Kerja Singkat (Untuk Pemula)
+
+Supaya alamat blog Blogger dan daftar link iklan kamu **tidak ketahuan orang lain** di GitHub atau lewat *Inspect Element*, alurnya dibagi seperti ini:
+
+1. **Blogger** = Tempat kamu menulis cerita, sinopsis, dan bab novel.
+2. **Google Sheets** (seperti Excel di Google Drive kamu) = Tempat menyimpan komentar pembaca dan daftar link sponsor/iklan.
+3. **Google Apps Script** = "Kurir / jembatan rahasia" milik akun Google kamu. Website hanya minta data ke kurir ini, jadi alamat Blogger asli dan daftar link iklan cukup disimpan di sini saja (tidak perlu ditulis di GitHub).
+4. **GitHub (`index.html`)** = Hanya berisi tampilan website-nya saja.
+
+**Jadi, alamat Blogger ditulis di mana?**
+- **Cara paling aman (Disarankan):** Tulis alamat Blogger kamu **di dalam Google Apps Script** (lihat Langkah 2 di bawah), lalu di `index.html` cukup tempel link kurir Apps Script-nya saja (`FEED_ENDPOINT_URL`).
+- **Cara langsung (Tanpa kurir):** Kalau belum mau pakai kurir Apps Script, kamu bisa langsung tulis alamat Blogger di `index.html`, tapi orang yang jago teknis masih bisa melacak alamat blog kamu.
 
 ---
 
 ## Fitur Utama
 
-- **Katalog & Pembaca Novel (Blogger Feed)**: Mengambil daftar novel, sinopsis, genre, status (`Berlanjut` / `Tamat`), dan daftar bab langsung dari Blogger.
-- **Kunci Bab dengan Label Blogger**: Tambahkan label `kunci` (atau `locked` / `terkunci`) pada postingan bab di Blogger. Pembaca dapat membukanya gratis setelah klik tombol sponsor.
-- **Pop-Up Rekomendasi Novel Acak**: Muncul saat website pertama kali dibuka dengan latar belakang transparan; klik kartu rekomendasi untuk langsung menuju halaman deskripsi novel.
-- **Komentar Pembaca (Balas & Hapus)**: Mendukung balas komentar sesama pengguna (*threaded reply* dengan mention `@Nama`) dan hapus komentar milik sendiri (tersinkron ke Google Sheets).
-- **Link Sponsor Acak via Google Sheets**: Daftar link sponsor dikelola dari Google Sheets sehingga tidak terlihat di source code GitHub Pages.
+- **Ambil Novel Otomatis dari Blogger**: Daftar novel, sinopsis, genre, status (`Berlanjut` / `Tamat`), dan daftar bab langsung muncul dari postingan Blogger.
+- **Kunci Bab dengan Label Blogger**: Cukup tambahkan label `kunci` di postingan bab Blogger. Pembaca harus klik tombol sponsor dulu untuk membuka bab tersebut.
+- **Pop-Up Rekomendasi Novel Acak**: Muncul dengan latar transparan saat website pertama kali dibuka; kalau diklik langsung masuk ke deskripsi novel.
+- **Komentar Bisa Balas & Hapus**: Pembaca bisa membalas komentar orang lain dan menghapus komentar miliknya sendiri.
+- **Link Iklan Acak dari Google Sheets**: Tinggal tambah/hapus link iklan di Google Sheets seperti mengedit Excel, tanpa perlu ubah kode GitHub.
+- **Anti-Copas & Layar Blank Inspect Element**: Teks novel tidak bisa diblok/`Ctrl+C`/klik kanan, dan layar otomatis menjadi blank jika ada yang membuka *Inspect Element* (`F12`).
 
 ---
 
@@ -57,11 +73,14 @@ Dengan cara ini, kamu cukup mengelola daftar link sponsor lewat **Google Sheets*
 ### Langkah 2: Pasang Kode Google Apps Script
 
 1. Di Google Sheets tadi, klik menu **Extensions (Ekstensi) → Apps Script**.
-2. Hapus semua kode bawaan di editor, lalu salin dan tempelkan kode berikut:
+2. Hapus semua tulisan/kode yang sudah ada di layar editor, lalu tempelkan seluruh kode di bawah ini.
+3. **PENTING:** Pada baris ke-4 di kode bawah ini, ganti `https://alamat-blog-kamu.blogspot.com` dengan alamat blog Blogger milikmu sendiri!
 
 ```javascript
 const COMMENTS_SHEET_NAME = "Komentar";
 const ADS_SHEET_NAME = "Iklan";
+// GANTI baris di bawah ini dengan alamat Blogger kamu (contoh: "https://novelsaya.blogspot.com")
+const BLOGGER_FEED_URL = "https://alamat-blog-kamu.blogspot.com";
 
 function ensureSheets_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -161,11 +180,18 @@ function doGet(e) {
     ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  // 2. Mengembalikan 1 link acak dalam format JSON (opsional)
-  if (action === "randomAd") {
-    const urls = getActiveAdUrls_(adSheet);
-    const pickedUrl = urls.length ? urls[Math.floor(Math.random() * urls.length)] : "";
-    return jsonResponse_({ ok: Boolean(pickedUrl), url: pickedUrl });
+  // 2. Proxy feed Blogger agar alamat .blogspot.com tidak terlihat di browser/GitHub
+  if (action === "feed") {
+    const base = String(BLOGGER_FEED_URL || "").replace(/\/+$/, "");
+    if (!base) {
+      return jsonResponse_({ ok: false, error: "BLOGGER_FEED_URL not set" });
+    }
+    const res = UrlFetchApp.fetch(base + "/feeds/posts/default?alt=json&max-results=100", {
+      muteHttpExceptions: true
+    });
+    return ContentService
+      .createTextOutput(res.getContentText())
+      .setMimeType(ContentService.MimeType.JSON);
   }
 
   // 3. Mengambil daftar komentar berdasarkan novelId (termasuk balasan)
@@ -194,6 +220,14 @@ function doGet(e) {
   return jsonResponse_({ ok: true, comments });
 }
 
+function sanitizeSheetCell_(val, maxLen) {
+  let str = String(val || "").trim().slice(0, maxLen || 1000);
+  if (/^[=+\-@]/.test(str)) {
+    str = "'" + str;
+  }
+  return str;
+}
+
 function doPost(e) {
   const { commentSheet } = ensureSheets_();
 
@@ -206,14 +240,14 @@ function doPost(e) {
 
   const action = String(body.action || "create").trim();
 
-  // Hapus komentar (dan balasan di bawahnya) jika ownerToken cocok
+  // Hapus komentar (dan balasan di bawahnya) hanya jika ownerToken cocok
   if (action === "delete") {
     const targetId = String(body.id || "").trim();
     const targetNovelId = String(body.novelId || "").trim();
     const ownerToken = String(body.ownerToken || "").trim();
 
-    if (!targetId) {
-      return jsonResponse_({ ok: false, error: "Missing comment id" });
+    if (!targetId || !ownerToken) {
+      return jsonResponse_({ ok: false, error: "Missing id or ownerToken" });
     }
 
     const rows = commentSheet.getDataRange().getValues();
@@ -224,7 +258,7 @@ function doPost(e) {
       const rowNovelId = String(rows[i][1] || "").trim();
       const rowOwnerToken = String(rows[i][7] || "").trim();
       if (rowId === targetId && (!targetNovelId || rowNovelId === targetNovelId)) {
-        if (!rowOwnerToken || (ownerToken && rowOwnerToken === ownerToken)) {
+        if (rowOwnerToken && rowOwnerToken === ownerToken) {
           authorized = true;
         }
         break;
@@ -249,14 +283,14 @@ function doPost(e) {
   }
 
   // Tambah komentar baru atau balasan
-  const id = String(body.id || ("cmt_" + Date.now())).trim();
-  const novelId = String(body.novelId || "").trim();
-  const parentId = String(body.parentId || "").trim();
-  const replyToAuthor = String(body.replyToAuthor || "").trim();
-  const author = String(body.author || "Pembaca").trim() || "Pembaca";
-  const text = String(body.text || "").trim();
-  const createdAt = String(body.createdAt || "").trim();
-  const ownerToken = String(body.ownerToken || "").trim();
+  const id = sanitizeSheetCell_(body.id || ("cmt_" + Date.now()), 80);
+  const novelId = sanitizeSheetCell_(body.novelId, 160);
+  const parentId = sanitizeSheetCell_(body.parentId, 80);
+  const replyToAuthor = sanitizeSheetCell_(body.replyToAuthor, 80);
+  const author = sanitizeSheetCell_(body.author || "Pembaca", 80) || "Pembaca";
+  const text = sanitizeSheetCell_(body.text, 1000);
+  const createdAt = sanitizeSheetCell_(body.createdAt, 40);
+  const ownerToken = sanitizeSheetCell_(body.ownerToken, 80);
 
   if (!novelId || !text) {
     return jsonResponse_({ ok: false, error: "novelId and text are required" });
@@ -294,20 +328,24 @@ function doPost(e) {
 
 ---
 
-### Langkah 4: Hubungkan ke `index.html`
+### Langkah 4: Hubungkan ke Website (`index.html`)
 
-Buka file `index.html`, cari bagian `RUNTIME_ENV`, lalu isi `COMMENTS_ENDPOINT_URL` dan `ADS_ENDPOINT_URL` dengan URL Web App dari Langkah 3:
+Sekarang kamu sudah punya 1 link dari Google Apps Script (yang berakhiran `/exec`).
+Buka file `index.html`, cari tulisan `RUNTIME_ENV`, lalu tempelkan link `/exec` tadi ke 3 baris berikut (`FEED_ENDPOINT_URL`, `COMMENTS_ENDPOINT_URL`, dan `ADS_ENDPOINT_URL`).
 
 ```javascript
 const RUNTIME_ENV = Object.freeze({
-  BLOGGER_FEED_URL: "https://alamat-blog-kamu.blogspot.com",
-  COMMENTS_ENDPOINT_URL: "https://script.google.com/macros/s/URL_WEB_APP_KAMU/exec",
-  ADS_ENDPOINT_URL: "https://script.google.com/macros/s/URL_WEB_APP_KAMU/exec",
+  BLOGGER_FEED_URL: "", // Biarkan kosong saja, karena alamat Blogger sudah aman di Apps Script
+  FEED_ENDPOINT_URL: "https://script.google.com/macros/s/TEMPEL_LINK_EXEC_KAMU_DI_SINI/exec",
+  COMMENTS_ENDPOINT_URL: "https://script.google.com/macros/s/TEMPEL_LINK_EXEC_KAMU_DI_SINI/exec",
+  ADS_ENDPOINT_URL: "https://script.google.com/macros/s/TEMPEL_LINK_EXEC_KAMU_DI_SINI/exec",
   ...
 });
 ```
 
-Jika `ADS_ENDPOINT_URL` sudah diisi, semua slot sponsor (di Beranda, Detail Novel, Footer, dan tombol Buka Bab Terkunci) otomatis mengarah ke `?action=goAd` yang akan mengacak link aktif langsung dari sheet **`Iklan`** di Google Sheets. Kamu juga boleh mengosongkan `DIRECT_AD_LINKS` di `index.html` agar tidak ada link sponsor yang terlihat di repositori GitHub.
+**Hasilnya:**
+- **Alamat Blogger aman:** Pengunjung yang melihat kode GitHub atau membuka *Inspect Element* hanya akan melihat link Google Apps Script, bukan alamat `.blogspot.com` kamu.
+- **Link iklan aman & praktis:** Semua tombol iklan otomatis mengambil 1 link secara acak dari tabel **`Iklan`** di Google Sheets kamu. Kamu juga boleh menghapus isi `DIRECT_AD_LINKS` di `index.html` supaya tidak ada satu pun link iklan yang tertulis di GitHub.
 
 ---
 
