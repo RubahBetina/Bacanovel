@@ -172,14 +172,6 @@
           Daftar Novel
         </button>
         <button
-          id="nav-completed"
-          type="button"
-          onclick="openCompletedView()"
-          class="px-3.5 py-1.5 rounded-xl hover:bg-[var(--pastel-soft)] text-[var(--pastel-muted)] shrink-0 cursor-pointer"
-        >
-          Novel Tamat
-        </button>
-        <button
           id="nav-genre"
           type="button"
           onclick="openGenreView('')"
@@ -238,13 +230,6 @@
         class="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
       >
         Bookmark
-      </button>
-      <button
-        type="button"
-        onclick="toggleMobileMenu(false); openCompletedView();"
-        class="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
-      >
-        Novel Tamat
       </button>
     </div>
 
@@ -776,7 +761,6 @@
       const map = {
         home: "nav-home",
         catalog: "nav-catalog",
-        completed: "nav-completed",
         genre: "nav-genre",
         bookmark: "nav-bookmark"
       };
@@ -1418,10 +1402,7 @@
 
         <div class="mb-6">
           <div class="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 class="text-base sm:text-lg font-extrabold">Novel Terbaru</h2>
-              <p class="text-xs text-[var(--pastel-muted)]">Novel dengan update bab &amp; rilis terbaru</p>
-            </div>
+            <h2 class="text-base sm:text-lg font-extrabold">Novel Terbaru</h2>
             <button
               type="button"
               onclick="openLatestView()"
@@ -1447,10 +1428,7 @@
 
         <div class="mb-6">
           <div class="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 class="text-base sm:text-lg font-extrabold">Novel Terpopuler</h2>
-              <p class="text-xs text-[var(--pastel-muted)]">Urutan berdasarkan jumlah pembaca bab terbanyak</p>
-            </div>
+            <h2 class="text-base sm:text-lg font-extrabold">Novel Terpopuler</h2>
             <button
               type="button"
               onclick="openPopularView()"
@@ -1470,10 +1448,7 @@
 
         <div>
           <div class="flex items-center justify-between gap-2 mb-3">
-            <div>
-              <h2 class="text-base sm:text-lg font-extrabold">Novel Tamat</h2>
-              <p class="text-xs text-[var(--pastel-muted)]">Cerita selesai yang siap dibaca sampai akhir</p>
-            </div>
+            <h2 class="text-base sm:text-lg font-extrabold">Novel Tamat</h2>
             <button
               type="button"
               onclick="openCompletedView()"
@@ -1499,10 +1474,7 @@
       const list = getPopularNovels();
       return `
         <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold">Novel Terpopuler</h1>
-            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Diurutkan dari yang paling banyak dibaca (${list.length} judul)</p>
-          </div>
+          <h1 class="text-xl sm:text-2xl font-extrabold">Novel Terpopuler</h1>
           <button
             type="button"
             onclick="goHome()"
@@ -1527,10 +1499,7 @@
       const list = getLatestNovels();
       return `
         <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold">Update Bab &amp; Novel Terbaru</h1>
-            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Novel yang babnya baru diperbaharui atau baru rilis (${list.length} judul)</p>
-          </div>
+          <h1 class="text-xl sm:text-2xl font-extrabold">Novel Terbaru</h1>
           <button
             type="button"
             onclick="goHome()"
@@ -1545,7 +1514,7 @@
                 ${list.map(renderNovelCard).join("")}
                </div>`
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
-                Belum ada pembaruan novel.
+                Belum ada novel terbaru.
                </div>`
         }
       `;
@@ -1555,10 +1524,7 @@
       const list = getCompletedNovels();
       return `
         <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold">Novel Tamat</h1>
-            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Semua novel berlabel Tamat (${list.length} judul)</p>
-          </div>
+          <h1 class="text-xl sm:text-2xl font-extrabold">Novel Tamat</h1>
           <button
             type="button"
             onclick="goHome()"
