@@ -2302,27 +2302,32 @@
       }
     }
 
+    function isMobileOrTouchDevice() {
+      try {
+        return (
+          navigator.maxTouchPoints > 0 ||
+          "ontouchstart" in window ||
+          /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "")
+        );
+      } catch (_err) {
+        return false;
+      }
+    }
+
     function checkDevToolsStatus() {
+      if (isMobileOrTouchDevice()) {
+        setBlankShieldState(false);
+        return;
+      }
+
       let detected = false;
       try {
-        if (window.self === window.top) {
-          const widthDiff = window.outerWidth - window.innerWidth;
-          const heightDiff = window.outerHeight - window.innerHeight;
-          if (widthDiff > 180 || heightDiff > 180) {
-            detected = true;
-          }
+        const t0 = performance.now();
+        debugger;
+        if (performance.now() - t0 > 120) {
+          detected = true;
         }
       } catch (_err) {}
-
-      if (!detected) {
-        try {
-          const t0 = performance.now();
-          debugger;
-          if (performance.now() - t0 > 120) {
-            detected = true;
-          }
-        } catch (_err) {}
-      }
 
       setBlankShieldState(detected);
     }
