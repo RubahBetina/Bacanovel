@@ -398,10 +398,19 @@
     }
 
     function getSponsorUrl(slotIndex) {
+      const slot = encodeURIComponent(String(slotIndex || 0));
+      const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
+      const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
+      const isStaticHost = proto === "file:" || host.endsWith("github.io");
+
+      if (!isStaticHost) {
+        return `/api/go-ad?slot=${slot}`;
+      }
+
       const endpoint = String(ADS_ENDPOINT_URL || "").trim();
       if (endpoint) {
         const sep = endpoint.includes("?") ? "&" : "?";
-        return `${endpoint}${sep}action=goAd&slot=${encodeURIComponent(String(slotIndex || 0))}`;
+        return `${endpoint}${sep}action=goAd&slot=${slot}`;
       }
       if (DIRECT_AD_LINKS && DIRECT_AD_LINKS.length) {
         const idx = Math.abs(Number(slotIndex) || 0) % DIRECT_AD_LINKS.length;
