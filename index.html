@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KertasBiru — Platform Baca Novel</title>
+  <link rel="icon" type="image/jpeg" href="/logo.jpg" />
+  <link rel="apple-touch-icon" href="/logo.jpg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -97,9 +99,11 @@
         onclick="goHome()"
         class="flex items-center gap-2 text-left cursor-pointer shrink-0"
       >
-        <span class="w-9 h-9 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center font-extrabold text-[var(--pastel-accent)] text-base">
-          K
-        </span>
+        <img
+          src="/logo.jpg"
+          alt="Logo KertasBiru"
+          class="w-9 h-9 rounded-xl object-cover border border-[var(--pastel-border)] shrink-0"
+        />
         <span class="font-extrabold text-base sm:text-lg tracking-tight">
           Kertas<span class="text-[var(--pastel-accent)]">Biru</span>
         </span>
@@ -1367,7 +1371,7 @@
       const seen = new Set();
       const merged = [];
 
-      const pushUnique = (item) => {
+      const pushUnique = (item, isFromRemote) => {
         if (!item || !item.text) return;
         const id = String(item.id || ("cmt_" + Math.random().toString(36).slice(2, 8)));
         const parentId = String(item.parentId || "").trim();
@@ -1386,12 +1390,21 @@
           author: String(item.author || "Pembaca").trim() || "Pembaca",
           text: String(item.text || "").trim(),
           createdAt: String(item.createdAt || "").trim(),
-          ownerToken: String(item.ownerToken || "").trim()
+          ownerToken: String(item.ownerToken || "").trim(),
+          createdAtMs: Number(item.createdAtMs) || 0,
+          pendingSync: isFromRemote ? false : Boolean(item.pendingSync)
         });
       };
 
-      (Array.isArray(incomingList) ? incomingList : []).forEach(pushUnique);
-      existing.forEach(pushUnique);
+      (Array.isArray(incomingList) ? incomingList : []).forEach((item) => pushUnique(item, true));
+
+      // Hanya pertahankan komentar lokal yang baru saja dikirim (< 15 detik) sambil menunggu Sheets menyimpan
+      const now = Date.now();
+      existing.forEach((item) => {
+        if (item && item.pendingSync && item.createdAtMs && now - item.createdAtMs < 15000) {
+          pushUnique(item, false);
+        }
+      });
 
       commentsMap[novelId] = merged;
       saveLocalComments();
@@ -1403,11 +1416,12 @@
 
       try {
         const sep = endpoint.includes("?") ? "&" : "?";
-        const url = `${endpoint}${sep}novelId=${encodeURIComponent(novelId)}`;
+        const url = `${endpoint}${sep}novelId=${encodeURIComponent(novelId)}&_t=${Date.now()}`;
         const res = await fetch(url, { method: "GET", cache: "no-store" });
         if (!res.ok) return;
         const data = await res.json();
-        const list = Array.isArray(data) ? data : Array.isArray(data && data.comments) ? data.comments : [];
+        const list = Array.isArray(data) ? data : Array.isArray(data && data.comments) ? data.comments : null;
+        if (!Array.isArray(list)) return;
         mergeCommentsList(novelId, list);
         if (currentView === "detail" && activeNovelId === novelId) {
           renderView();
@@ -1524,7 +1538,9 @@
           month: "short",
           year: "numeric"
         }),
-        ownerToken: clientToken
+        ownerToken: clientToken,
+        createdAtMs: Date.now(),
+        pendingSync: Boolean(String(COMMENTS_ENDPOINT_URL || "").trim())
       };
 
       if (!Array.isArray(commentsMap[novelId])) {
@@ -2744,6 +2760,9 @@
         options.icon = item.cover;
         options.image = item.cover;
         options.badge = item.cover;
+      } else {
+        options.icon = "/logo.jpg";
+        options.badge = "/logo.jpg";
       }
 
       try {

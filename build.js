@@ -10,5 +10,6 @@ fs.mkdirSync(distDir, { recursive: true });
 fs.copyFileSync(path.join(__dirname, "index.html"), path.join(distDir, "index.html"));
 fs.copyFileSync(path.join(__dirname, "sw.js"), path.join(distDir, "sw.js"));
 fs.copyFileSync(path.join(__dirname, "ads.js"), path.join(distDir, "ads.js"));
+fs.copyFileSync(path.join(__dirname, "logo.jpg"), path.join(distDir, "logo.jpg"));
 
-console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js");
+console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js, dist/logo.jpg");
