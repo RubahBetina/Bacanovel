@@ -79,6 +79,7 @@ Dengan cara ini, kamu cukup mengelola daftar link sponsor lewat **Google Sheets*
 ```javascript
 const COMMENTS_SHEET_NAME = "Komentar";
 const ADS_SHEET_NAME = "Iklan";
+const READERS_SHEET_NAME = "Pembaca";
 // GANTI baris di bawah ini dengan alamat Blogger kamu (contoh: "https://novelsaya.blogspot.com")
 const BLOGGER_FEED_URL = "https://alamat-blog-kamu.blogspot.com";
 
@@ -106,7 +107,13 @@ function ensureSheets_() {
     adSheet.appendRow(["nama", "url", "aktif"]);
   }
 
-  return { commentSheet, adSheet };
+  let readerSheet = ss.getSheetByName(READERS_SHEET_NAME);
+  if (!readerSheet) {
+    readerSheet = ss.insertSheet(READERS_SHEET_NAME);
+    readerSheet.appendRow(["novelId", "readerToken", "createdAt"]);
+  }
+
+  return { commentSheet, adSheet, readerSheet };
 }
 
 function jsonResponse_(obj) {
@@ -142,7 +149,7 @@ function escapeHtmlAttr_(str) {
 function doGet(e) {
   const params = (e && e.parameter) || {};
   const action = String(params.action || "").trim();
-  const { commentSheet, adSheet } = ensureSheets_();
+  const { commentSheet, adSheet, readerSheet } = ensureSheets_();
 
   // 1. Redirect langsung ke link sponsor acak dari sheet "Iklan"
   if (action === "goAd") {
@@ -180,18 +187,60 @@ function doGet(e) {
     ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
 
-  // 2. Proxy feed Blogger agar alamat .blogspot.com tidak terlihat di browser/GitHub
+  // 2. Proxy feed Blogger (mendukung ratusan hingga ribuan bab lewat pagination)
   if (action === "feed") {
     const base = String(BLOGGER_FEED_URL || "").replace(/\/+$/, "");
     if (!base) {
       return jsonResponse_({ ok: false, error: "BLOGGER_FEED_URL not set" });
     }
-    const res = UrlFetchApp.fetch(base + "/feeds/posts/default?alt=json&max-results=100", {
-      muteHttpExceptions: true
-    });
+    const pageSize = 150;
+    const allEntries = [];
+    const seenIds = {};
+    let rootFeed = null;
+
+    for (let page = 0; page < 20; page++) {
+      const startIndex = page * pageSize + 1;
+      const res = UrlFetchApp.fetch(
+        base + "/feeds/posts/default?alt=json&max-results=" + pageSize + "&start-index=" + startIndex,
+        { muteHttpExceptions: true }
+      );
+      if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) break;
+      const parsed = JSON.parse(res.getContentText() || "{}");
+      const feed = parsed && parsed.feed;
+      if (!rootFeed && feed) rootFeed = feed;
+      const entries = (feed && feed.entry) || [];
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const id = (entry && entry.id && entry.id.$t) || "";
+        if (id && seenIds[id]) continue;
+        if (id) seenIds[id] = true;
+        allEntries.push(entry);
+      }
+      if (entries.length < pageSize) break;
+    }
+
+    const combined = { feed: rootFeed || {} };
+    combined.feed.entry = allEntries;
     return ContentService
-      .createTextOutput(res.getContentText())
+      .createTextOutput(JSON.stringify(combined))
       .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 2b. Hitung jumlah pembaca unik per novel (hanya yang membaca bab, 1 orang = 1 hitungan per novel)
+  if (action === "stats") {
+    const rows = readerSheet.getDataRange().getValues();
+    const counts = {};
+    const seen = {};
+    for (let i = 1; i < rows.length; i++) {
+      const nId = String(rows[i][0] || "").trim();
+      const rToken = String(rows[i][1] || "").trim();
+      if (!nId || !rToken) continue;
+      const key = nId + "|" + rToken;
+      if (seen[key]) continue;
+      seen[key] = true;
+      counts[nId] = (counts[nId] || 0) + 1;
+    }
+    return jsonResponse_({ ok: true, counts });
   }
 
   // 3. Mengambil daftar komentar berdasarkan novelId (termasuk balasan)
@@ -229,7 +278,7 @@ function sanitizeSheetCell_(val, maxLen) {
 }
 
 function doPost(e) {
-  const { commentSheet } = ensureSheets_();
+  const { commentSheet, readerSheet } = ensureSheets_();
 
   let body = {};
   try {
@@ -239,6 +288,23 @@ function doPost(e) {
   }
 
   const action = String(body.action || "create").trim();
+
+  // Catat pembaca bab unik (1 orang = 1 hitungan per novel)
+  if (action === "trackRead") {
+    const targetNovelId = sanitizeSheetCell_(body.novelId, 160);
+    const readerToken = sanitizeSheetCell_(body.readerToken, 80);
+    if (!targetNovelId || !readerToken) {
+      return jsonResponse_({ ok: false, error: "Missing novelId or readerToken" });
+    }
+    const rows = readerSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim() === targetNovelId && String(rows[i][1] || "").trim() === readerToken) {
+        return jsonResponse_({ ok: true, duplicate: true });
+      }
+    }
+    readerSheet.appendRow([targetNovelId, readerToken, new Date().toISOString()]);
+    return jsonResponse_({ ok: true, recorded: true });
+  }
 
   // Hapus komentar (dan balasan di bawahnya) hanya jika ownerToken cocok
   if (action === "delete") {

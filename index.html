@@ -172,6 +172,14 @@
           Daftar Novel
         </button>
         <button
+          id="nav-completed"
+          type="button"
+          onclick="openCompletedView()"
+          class="px-3.5 py-1.5 rounded-xl hover:bg-[var(--pastel-soft)] text-[var(--pastel-muted)] shrink-0 cursor-pointer"
+        >
+          Novel Tamat
+        </button>
+        <button
           id="nav-genre"
           type="button"
           onclick="openGenreView('')"
@@ -230,6 +238,13 @@
         class="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
       >
         Bookmark
+      </button>
+      <button
+        type="button"
+        onclick="toggleMobileMenu(false); openCompletedView();"
+        class="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
+      >
+        Novel Tamat
       </button>
     </div>
 
@@ -427,7 +442,9 @@
       deletedCommentIds: "kertasbiru_deleted_comments_v1",
       commenterName: "kertasbiru_commenter_name_v1",
       seenPostIds: "kertasbiru_seen_posts_v1",
-      notifReadIds: "kertasbiru_notif_read_v1"
+      notifReadIds: "kertasbiru_notif_read_v1",
+      readNovels: "kertasbiru_read_novels_v1",
+      readCountsCache: "kertasbiru_read_counts_v1"
     };
     const DEFAULT_GENRES = [
       "Romance",
@@ -473,6 +490,10 @@
     let sideMenuOpen = false;
     let activeSideTab = "genre";
     let selectedSideGenre = "";
+    let chapterSortDesc = false;
+    let chapterSearchQuery = "";
+    let localReadNovelIds = [];
+    let remoteReadCounts = {};
 
     let feedUpdates = [];
     let seenPostIds = [];
@@ -585,6 +606,12 @@
 
         notifReadIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.notifReadIds), []);
         if (!Array.isArray(notifReadIds)) notifReadIds = [];
+
+        localReadNovelIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.readNovels), []);
+        if (!Array.isArray(localReadNovelIds)) localReadNovelIds = [];
+
+        remoteReadCounts = safeJsonParse(localStorage.getItem(STORAGE_KEYS.readCountsCache), {});
+        if (!remoteReadCounts || typeof remoteReadCounts !== "object") remoteReadCounts = {};
       } catch (_err) {
         bookmarks = [];
         unlockedChapters = [];
@@ -594,6 +621,8 @@
         seenPostIds = [];
         hasSeenPostBaseline = false;
         notifReadIds = [];
+        localReadNovelIds = [];
+        remoteReadCounts = {};
       }
     }
 
@@ -747,6 +776,7 @@
       const map = {
         home: "nav-home",
         catalog: "nav-catalog",
+        completed: "nav-completed",
         genre: "nav-genre",
         bookmark: "nav-bookmark"
       };
@@ -777,6 +807,30 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    function openPopularView() {
+      currentView = "popular";
+      activeNovelId = null;
+      activeChapterId = null;
+      renderView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openLatestView() {
+      currentView = "latest";
+      activeNovelId = null;
+      activeChapterId = null;
+      renderView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function openCompletedView() {
+      currentView = "completed";
+      activeNovelId = null;
+      activeChapterId = null;
+      renderView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     function openGenreView(genreName) {
       currentView = "genre";
       activeGenre = String(genreName || "");
@@ -798,10 +852,75 @@
       currentView = "detail";
       activeNovelId = novelId;
       activeChapterId = null;
+      chapterSearchQuery = "";
       commentStatusMessage = "";
       renderView();
       fetchRemoteComments(novelId);
       window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function getNovelReaderCount(novelId) {
+      if (!novelId) return 0;
+      const remoteCount = Number(remoteReadCounts[novelId]) || 0;
+      const hasLocalRead = localReadNovelIds.includes(novelId) ? 1 : 0;
+      return Math.max(remoteCount, hasLocalRead);
+    }
+
+    function trackChapterRead(novelId) {
+      if (!novelId) return;
+      // 1 pembaca cukup dihitung 1 kali per novel meskipun membaca banyak bab
+      if (localReadNovelIds.includes(novelId)) return;
+
+      localReadNovelIds.push(novelId);
+      remoteReadCounts[novelId] = (Number(remoteReadCounts[novelId]) || 0) + 1;
+      try {
+        localStorage.setItem(STORAGE_KEYS.readNovels, JSON.stringify(localReadNovelIds.slice(-500)));
+        localStorage.setItem(STORAGE_KEYS.readCountsCache, JSON.stringify(remoteReadCounts));
+      } catch (_err) {}
+
+      const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
+      if (endpoint) {
+        try {
+          fetch(endpoint, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "trackRead",
+              novelId,
+              readerToken: clientToken
+            })
+          }).catch(() => {});
+        } catch (_err) {}
+      }
+    }
+
+    async function fetchNovelReadStats() {
+      const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
+      if (!endpoint) return;
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=stats&_t=${Date.now()}`, {
+          method: "GET",
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.counts || typeof data.counts !== "object") return;
+
+        Object.entries(data.counts).forEach(([nid, count]) => {
+          const num = Math.max(0, Number(count) || 0);
+          const localMin = localReadNovelIds.includes(nid) ? 1 : 0;
+          remoteReadCounts[nid] = Math.max(num, localMin);
+        });
+        try {
+          localStorage.setItem(STORAGE_KEYS.readCountsCache, JSON.stringify(remoteReadCounts));
+        } catch (_err) {}
+
+        if (currentView === "home" || currentView === "popular" || currentView === "detail") {
+          renderView();
+        }
+      } catch (_err) {}
     }
 
     function openChapterReader(novelId, chapterId) {
@@ -816,6 +935,13 @@
       currentView = "reader";
       activeNovelId = novelId;
       activeChapterId = chapterId;
+
+      const chapters = getChaptersForNovel(novelId);
+      const targetChapter = chapters.find((c) => c.id === chapterId) || chapters[0];
+      if (targetChapter && !isChapterLocked(targetChapter)) {
+        trackChapterRead(novelId);
+      }
+
       renderView();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -850,6 +976,9 @@
             try {
               localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
             } catch (_err) {}
+          }
+          if (activeNovelId) {
+            trackChapterRead(activeNovelId);
           }
           renderView();
         } else {
@@ -901,19 +1030,97 @@
     }
 
     function getPopularNovels(limit) {
-      const sorted = [...allNovels].sort((a, b) => (b.views || 0) - (a.views || 0));
+      const sorted = [...allNovels].sort((a, b) => {
+        const diff = getNovelReaderCount(b.id) - getNovelReaderCount(a.id);
+        if (diff !== 0) return diff;
+        const updDiff = (b.lastUpdatedMs || b.publishedMs || 0) - (a.lastUpdatedMs || a.publishedMs || 0);
+        if (updDiff !== 0) return updDiff;
+        return (b.views || 0) - (a.views || 0);
+      });
       return typeof limit === "number" ? sorted.slice(0, limit) : sorted;
     }
 
     function getLatestNovels(limit) {
-      const sorted = [...allNovels].sort((a, b) => (b.publishedMs || 0) - (a.publishedMs || 0));
+      const sorted = [...allNovels].sort(
+        (a, b) => (b.lastUpdatedMs || b.publishedMs || 0) - (a.lastUpdatedMs || a.publishedMs || 0)
+      );
       return typeof limit === "number" ? sorted.slice(0, limit) : sorted;
+    }
+
+    function getCompletedNovels(limit) {
+      const completed = allNovels
+        .filter((n) => String(n.status || "").toLowerCase() === "tamat")
+        .sort((a, b) => (b.lastUpdatedMs || b.publishedMs || 0) - (a.lastUpdatedMs || a.publishedMs || 0));
+      return typeof limit === "number" ? completed.slice(0, limit) : completed;
     }
 
     function getChaptersForNovel(novelId) {
       return allChapters
         .filter((c) => c.novelId === novelId)
-        .sort((a, b) => (a.order || 0) - (b.order || 0) || (a.publishedMs || 0) - (b.publishedMs || 0));
+        .sort((a, b) => (a.publishedMs || 0) - (b.publishedMs || 0) || (b.order || 0) - (a.order || 0));
+    }
+
+    function renderChapterTocRows(novelId, chapters) {
+      const q = String(chapterSearchQuery || "").trim().toLowerCase();
+      let indexed = chapters.map((ch, idx) => ({ ch, num: idx + 1 }));
+      if (chapterSortDesc) {
+        indexed = indexed.slice().reverse();
+      }
+      if (q) {
+        indexed = indexed.filter(
+          (item) =>
+            String(item.num).includes(q) ||
+            String(item.ch.title || "").toLowerCase().includes(q)
+        );
+      }
+      if (!indexed.length) {
+        return `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Bab tidak ditemukan.</div>`;
+      }
+      return indexed
+        .map(({ ch, num }) => {
+          const locked = isChapterLocked(ch);
+          const wasLockedNowOpen = ch.isLocked && !locked;
+          return `
+            <button
+              type="button"
+              onclick="openChapterReader('${escapeHtml(novelId)}', '${escapeHtml(ch.id)}')"
+              class="w-full px-3 py-2 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            >
+              <div class="min-w-0 flex items-center gap-2">
+                <span class="text-[11px] font-extrabold text-[var(--pastel-muted)] w-8 shrink-0">#${num}</span>
+                ${locked ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true" class="text-xs shrink-0">&#128275;</span>` : ""}
+                <span class="text-xs sm:text-sm font-semibold truncate">${escapeHtml(ch.title)}</span>
+              </div>
+              ${
+                locked
+                  ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-bold shrink-0">Terkunci</span>`
+                  : `<span class="text-[11px] font-bold text-[var(--pastel-accent)] shrink-0">Baca &rarr;</span>`
+              }
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    function handleChapterSearch(val) {
+      chapterSearchQuery = String(val || "");
+      const listHost = document.getElementById("chapterTocList");
+      if (!listHost || !activeNovelId) return;
+      const chapters = getChaptersForNovel(activeNovelId);
+      listHost.innerHTML = renderChapterTocRows(activeNovelId, chapters);
+    }
+
+    function toggleChapterSortOrder() {
+      chapterSortDesc = !chapterSortDesc;
+      const listHost = document.getElementById("chapterTocList");
+      const sortBtn = document.getElementById("chapterSortBtn");
+      if (sortBtn) {
+        sortBtn.textContent = chapterSortDesc ? "Urutan: Terbaru" : "Urutan: Awal → Akhir";
+      }
+      if (listHost && activeNovelId) {
+        const chapters = getChaptersForNovel(activeNovelId);
+        listHost.innerHTML = renderChapterTocRows(activeNovelId, chapters);
+      }
     }
 
     function renderStatusBadge(status) {
@@ -927,6 +1134,7 @@
     function renderNovelCard(novel) {
       const isBookmarked = bookmarks.includes(novel.id);
       const chapCount = getChaptersForNovel(novel.id).length;
+      const readerCount = getNovelReaderCount(novel.id);
       const primaryGenre = (novel.genres && novel.genres[0]) || "Novel";
 
       return `
@@ -972,7 +1180,7 @@
               <span class="px-1.5 py-0.5 rounded bg-[var(--pastel-soft)] font-semibold truncate">
                 ${escapeHtml(primaryGenre)}
               </span>
-              <span class="shrink-0 font-medium">${chapCount} Bab</span>
+              <span class="shrink-0 font-medium">${readerCount} dibaca &middot; ${chapCount} Bab</span>
             </div>
           </div>
         </article>
@@ -1086,6 +1294,70 @@
       }, 5000);
     }
 
+    function renderPopularRankBadge(rank) {
+      let colorClass = "bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100";
+      if (rank === 1) colorClass = "bg-orange-500 text-white";
+      else if (rank === 2) colorClass = "bg-blue-600 text-white";
+      else if (rank === 3) colorClass = "bg-emerald-600 text-white";
+
+      return `<span class="absolute top-0 left-0 px-2 py-0.5 rounded-br-xl text-[11px] font-extrabold leading-tight shadow-sm ${colorClass}">${rank}</span>`;
+    }
+
+    function renderPopularRankColumns(novels) {
+      const columns = [];
+      for (let i = 0; i < novels.length; i += 3) {
+        columns.push(novels.slice(i, i + 3));
+      }
+
+      return `
+        <div class="flex gap-4 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory">
+          ${columns
+            .map((col, colIdx) => {
+              const startRank = colIdx * 3 + 1;
+              return `
+                <div class="w-[265px] sm:w-[305px] shrink-0 snap-start space-y-3">
+                  ${col
+                    .map((n, rowIdx) => {
+                      const rank = startRank + rowIdx;
+                      const genresText = (n.genres && n.genres.length ? n.genres : ["Novel"]).slice(0, 2).join(", ");
+                      const readerCount = getNovelReaderCount(n.id);
+                      return `
+                        <button
+                          type="button"
+                          onclick="openNovelDetail('${escapeHtml(n.id)}')"
+                          class="w-full text-left flex items-center gap-3 p-1.5 rounded-xl hover:bg-[var(--pastel-card)] border border-transparent hover:border-[var(--pastel-border)] transition-colors cursor-pointer group"
+                        >
+                          <div class="relative w-16 sm:w-[70px] aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shrink-0">
+                            ${
+                              n.cover
+                                ? `<img src="${escapeHtml(n.cover)}" alt="${escapeHtml(n.title)}" class="w-full h-full object-cover object-top block" />`
+                                : `<div class="w-full h-full flex items-center justify-center p-1 text-center text-[10px] font-bold text-[var(--pastel-muted)]">${escapeHtml(n.title)}</div>`
+                            }
+                            ${renderPopularRankBadge(rank)}
+                          </div>
+                          <div class="min-w-0 flex-1 space-y-0.5">
+                            <h3 class="text-xs sm:text-sm font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)]">
+                              ${escapeHtml(n.title)}
+                            </h3>
+                            <p class="text-[11px] text-[var(--pastel-muted)] line-clamp-1">
+                              ${escapeHtml(genresText)}
+                            </p>
+                            <p class="text-[11px] font-medium text-[var(--pastel-muted)]">
+                              ${escapeHtml(n.status || "Berlanjut")} &middot; ${readerCount} dibaca
+                            </p>
+                          </div>
+                        </button>
+                      `;
+                    })
+                    .join("")}
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+    }
+
     function renderHomeView() {
       const q = String(searchQuery || "").trim().toLowerCase();
       const searchResults = q
@@ -1097,8 +1369,9 @@
           )
         : null;
 
-      const popularList = getPopularNovels(4);
       const latestList = getLatestNovels(4);
+      const popularList = getPopularNovels(9);
+      const completedList = getCompletedNovels(4);
       const belowHeroAdContent = RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
         ? RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
         : `
@@ -1146,41 +1419,12 @@
         <div class="mb-6">
           <div class="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h2 class="text-base sm:text-lg font-extrabold">Novel Terpopuler</h2>
-              <p class="text-xs text-[var(--pastel-muted)]">Paling banyak dibaca pembaca</p>
-            </div>
-            <button
-              type="button"
-              onclick="openCatalogView()"
-              class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
-            >
-              Lihat Semua &rarr;
-            </button>
-          </div>
-          ${
-            popularList.length
-              ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                  ${popularList.map(renderNovelCard).join("")}
-                 </div>`
-              : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
-                  Belum ada novel terpopuler.
-                 </div>`
-          }
-        </div>
-
-        <div class="my-6 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-4 text-center">
-          ${belowHeroAdContent}
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <div>
               <h2 class="text-base sm:text-lg font-extrabold">Novel Terbaru</h2>
-              <p class="text-xs text-[var(--pastel-muted)]">Cerita baru rilis &amp; update</p>
+              <p class="text-xs text-[var(--pastel-muted)]">Novel dengan update bab &amp; rilis terbaru</p>
             </div>
             <button
               type="button"
-              onclick="openCatalogView()"
+              onclick="openLatestView()"
               class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
             >
               Lihat Semua &rarr;
@@ -1196,6 +1440,142 @@
                  </div>`
           }
         </div>
+
+        <div class="my-6 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-4 text-center">
+          ${belowHeroAdContent}
+        </div>
+
+        <div class="mb-6">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold">Novel Terpopuler</h2>
+              <p class="text-xs text-[var(--pastel-muted)]">Urutan berdasarkan jumlah pembaca bab terbanyak</p>
+            </div>
+            <button
+              type="button"
+              onclick="openPopularView()"
+              class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
+            >
+              Lihat Semua &rarr;
+            </button>
+          </div>
+          ${
+            popularList.length
+              ? renderPopularRankColumns(popularList)
+              : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
+                  Belum ada novel terpopuler.
+                 </div>`
+          }
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold">Novel Tamat</h2>
+              <p class="text-xs text-[var(--pastel-muted)]">Cerita selesai yang siap dibaca sampai akhir</p>
+            </div>
+            <button
+              type="button"
+              onclick="openCompletedView()"
+              class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
+            >
+              Lihat Semua &rarr;
+            </button>
+          </div>
+          ${
+            completedList.length
+              ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                  ${completedList.map(renderNovelCard).join("")}
+                 </div>`
+              : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
+                  Belum ada novel berlabel Tamat.
+                 </div>`
+          }
+        </div>
+      `;
+    }
+
+    function renderPopularView() {
+      const list = getPopularNovels();
+      return `
+        <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold">Novel Terpopuler</h1>
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Diurutkan dari yang paling banyak dibaca (${list.length} judul)</p>
+          </div>
+          <button
+            type="button"
+            onclick="goHome()"
+            class="px-3 py-1.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-xs font-bold cursor-pointer"
+          >
+            &larr; Home
+          </button>
+        </div>
+        ${
+          list.length
+            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                ${list.map(renderNovelCard).join("")}
+               </div>`
+            : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
+                Belum ada novel terpopuler.
+               </div>`
+        }
+      `;
+    }
+
+    function renderLatestView() {
+      const list = getLatestNovels();
+      return `
+        <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold">Update Bab &amp; Novel Terbaru</h1>
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Novel yang babnya baru diperbaharui atau baru rilis (${list.length} judul)</p>
+          </div>
+          <button
+            type="button"
+            onclick="goHome()"
+            class="px-3 py-1.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-xs font-bold cursor-pointer"
+          >
+            &larr; Home
+          </button>
+        </div>
+        ${
+          list.length
+            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                ${list.map(renderNovelCard).join("")}
+               </div>`
+            : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
+                Belum ada pembaruan novel.
+               </div>`
+        }
+      `;
+    }
+
+    function renderCompletedView() {
+      const list = getCompletedNovels();
+      return `
+        <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-extrabold">Novel Tamat</h1>
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Semua novel berlabel Tamat (${list.length} judul)</p>
+          </div>
+          <button
+            type="button"
+            onclick="goHome()"
+            class="px-3 py-1.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-xs font-bold cursor-pointer"
+          >
+            &larr; Home
+          </button>
+        </div>
+        ${
+          list.length
+            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                ${list.map(renderNovelCard).join("")}
+               </div>`
+            : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
+                Belum ada novel berlabel Tamat.
+               </div>`
+        }
       `;
     }
 
@@ -1647,7 +2027,12 @@
                 .join("")}
             </div>
             <h1 class="text-xl sm:text-2xl font-extrabold mb-1">${escapeHtml(novel.title)}</h1>
-            <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-3">Penulis: ${escapeHtml(novel.author || "Anonim")}</p>
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2">
+              Penulis: ${escapeHtml(novel.author || "Anonim")}
+            </p>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-bold text-[var(--pastel-muted)] mb-3">
+              <span>${getNovelReaderCount(novel.id)} pembaca telah membaca bab novel ini</span>
+            </div>
 
             <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-1">
@@ -1681,42 +2066,39 @@
           </div>
         </div>
 
-        <!-- Satu Kolom Daftar Bab Format Kartu Bisa Digulir -->
+        <!-- Daftar Isi Bab Ringkas Bisa Digulir (Cocok Untuk Ratusan Bab) -->
         <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 mb-5">
           <div class="flex items-center justify-between gap-2 mb-3">
-            <h2 class="text-base font-extrabold">Daftar Bab (${chapters.length})</h2>
+            <h2 class="text-base font-extrabold">Daftar Isi (${chapters.length} Bab)</h2>
             <span class="text-[11px] font-bold text-[var(--pastel-muted)]">Gulir &darr;</span>
           </div>
           ${
             chapters.length
-              ? `<div class="max-h-80 overflow-y-auto pr-1 space-y-2">
-                  ${chapters
-                    .map((ch, idx) => {
-                      const locked = isChapterLocked(ch);
-                      const wasLockedNowOpen = ch.isLocked && !locked;
-                      return `
-                        <button
-                          type="button"
-                          onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(ch.id)}')"
-                          class="w-full p-2.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] hover:border-[var(--pastel-accent)] text-left flex items-center justify-between gap-2 cursor-pointer"
-                        >
-                          <div class="min-w-0">
-                            <div class="text-xs sm:text-sm font-bold truncate flex items-center gap-1.5">
-                              ${locked ? `<span aria-hidden="true">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true">&#128275;</span>` : ""}
-                              <span class="truncate">${idx + 1}. ${escapeHtml(ch.title)}</span>
-                            </div>
-                            <div class="text-[11px] text-[var(--pastel-muted)] truncate">${escapeHtml(novel.title)}</div>
-                          </div>
-                          ${
-                            locked
-                              ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[11px] font-bold shrink-0">Terkunci</span>`
-                              : `<span class="text-xs font-bold text-[var(--pastel-accent)] shrink-0">Buka &rarr;</span>`
-                          }
-                        </button>
-                      `;
-                    })
-                    .join("")}
-                 </div>`
+              ? `<div class="flex flex-wrap items-center gap-2 mb-3">
+                  <input
+                    id="chapterSearchInput"
+                    type="search"
+                    value="${escapeHtml(chapterSearchQuery)}"
+                    oninput="handleChapterSearch(this.value)"
+                    placeholder="Cari nomor atau judul bab..."
+                    aria-label="Cari bab"
+                    class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
+                  />
+                  <button
+                    id="chapterSortBtn"
+                    type="button"
+                    onclick="toggleChapterSortOrder()"
+                    class="px-3 py-1.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    ${chapterSortDesc ? "Urutan: Terbaru" : "Urutan: Awal &rarr; Akhir"}
+                  </button>
+                </div>
+                <div
+                  id="chapterTocList"
+                  class="max-h-[380px] overflow-y-auto divide-y divide-[var(--pastel-border)] border border-[var(--pastel-border)] rounded-xl bg-[var(--pastel-bg)]"
+                >
+                  ${renderChapterTocRows(novel.id, chapters)}
+                </div>`
               : `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Belum ada bab tersedia untuk novel ini.</p>`
           }
         </div>
@@ -2028,6 +2410,12 @@
 
       if (currentView === "catalog") {
         host.innerHTML = renderCatalogView();
+      } else if (currentView === "popular") {
+        host.innerHTML = renderPopularView();
+      } else if (currentView === "latest") {
+        host.innerHTML = renderLatestView();
+      } else if (currentView === "completed") {
+        host.innerHTML = renderCompletedView();
       } else if (currentView === "genre") {
         host.innerHTML = renderGenreView();
       } else if (currentView === "bookmark") {
@@ -2245,6 +2633,13 @@
         ch.cover = (matchedNovel && matchedNovel.cover) || "";
       });
 
+      parsedNovels.forEach((n) => {
+        const novelChapters = parsedChapters.filter((ch) => ch.novelId === n.id);
+        const lastChapterMs = novelChapters.reduce((mx, ch) => Math.max(mx, ch.publishedMs || 0), 0);
+        n.lastChapterMs = lastChapterMs;
+        n.lastUpdatedMs = Math.max(n.publishedMs || 0, lastChapterMs || 0);
+      });
+
       allNovels = parsedNovels;
       allChapters = parsedChapters;
       kbInternetConfirmed = parsedNovels.length > 0 || parsedChapters.length > 0;
@@ -2338,6 +2733,24 @@
     }
 
     async function loadBloggerData() {
+      const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
+      const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
+      const isStaticHost = proto === "file:" || host.endsWith("github.io");
+
+      // Di Vercel / Express, utamakan /api/feed karena sudah mendukung pagination ratusan-ribuan bab
+      if (!isStaticHost) {
+        try {
+          const res = await fetch("/api/feed", { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            if (json && json.feed && Array.isArray(json.feed.entry)) {
+              parseBloggerEntries(json.feed.entry);
+              return;
+            }
+          }
+        } catch (_err) {}
+      }
+
       const proxyEndpoint = String(FEED_ENDPOINT_URL || "").trim();
       if (proxyEndpoint) {
         try {
@@ -2352,17 +2765,6 @@
           }
         } catch (_err) {}
       }
-
-      try {
-        const res = await fetch("/api/feed", { cache: "no-store" });
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.feed && Array.isArray(json.feed.entry)) {
-            parseBloggerEntries(json.feed.entry);
-            return;
-          }
-        }
-      } catch (_err) {}
 
       loadBloggerDirectFallback();
     }
@@ -3293,6 +3695,7 @@
       startHeroAutoSlide();
       registerUpdateServiceWorker();
       loadBloggerData();
+      fetchNovelReadStats();
       startFeedPolling();
       initReadingAccessGuard();
     });
