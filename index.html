@@ -2961,8 +2961,61 @@
       const prevCh = idx > 0 ? chapters[idx - 1] : null;
       const nextCh = idx >= 0 && idx < chapters.length - 1 ? chapters[idx + 1] : null;
 
+      const renderChapterNavBar = () => `
+        <div class="flex items-center justify-between gap-2">
+          ${
+            prevCh
+              ? `<button
+                  type="button"
+                  onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(prevCh.id)}')"
+                  class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[var(--pastel-soft)] hover:border-[var(--pastel-accent)] border border-[var(--pastel-border)] text-xs font-bold shrink-0 cursor-pointer"
+                 >
+                  &larr; Sebelumnya
+                 </button>`
+              : `<button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold shrink-0 opacity-40 cursor-not-allowed"
+                 >
+                  &larr; Sebelumnya
+                 </button>`
+          }
+          <select
+            aria-label="Pilih Bab"
+            onchange="if (this.value && this.value !== '${escapeHtml(chapter.id)}') openChapterReader('${escapeHtml(novel.id)}', this.value);"
+            class="flex-1 min-w-0 max-w-xs px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-bold text-[var(--pastel-text)] truncate cursor-pointer"
+          >
+            ${chapters
+              .map(
+                (ch) =>
+                  `<option value="${escapeHtml(ch.id)}" ${ch.id === chapter.id ? "selected" : ""}>${escapeHtml(ch.title)}</option>`
+              )
+              .join("")}
+          </select>
+          ${
+            nextCh
+              ? `<button
+                  type="button"
+                  onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(nextCh.id)}')"
+                  class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold shrink-0 cursor-pointer"
+                 >
+                  Selanjutnya &rarr;
+                 </button>`
+              : `<button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold shrink-0 opacity-40 cursor-not-allowed"
+                 >
+                  Selanjutnya &rarr;
+                 </button>`
+          }
+        </div>
+      `;
+
       return `
-        <div class="mb-4 flex items-center justify-between gap-2 flex-wrap">
+        <div class="mb-3 flex items-center justify-between gap-2 flex-wrap">
           <button
             type="button"
             onclick="openNovelDetail('${escapeHtml(novel.id)}')"
@@ -2971,6 +3024,10 @@
             &larr; Detail Novel
           </button>
           <span class="text-xs font-bold text-[var(--pastel-muted)] truncate">${escapeHtml(novel.title)}</span>
+        </div>
+
+        <div class="mb-4 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-2.5 sm:p-3">
+          ${renderChapterNavBar()}
         </div>
 
         <article class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 sm:p-7">
@@ -3052,29 +3109,8 @@
                  ></div>`
           }
 
-          <div class="mt-8 pt-4 border-t border-[var(--pastel-border)] flex items-center justify-between gap-3">
-            ${
-              prevCh
-                ? `<button
-                    type="button"
-                    onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(prevCh.id)}')"
-                    class="px-4 py-2 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
-                   >
-                    &larr; Bab Sebelumnya
-                   </button>`
-                : `<span></span>`
-            }
-            ${
-              nextCh
-                ? `<button
-                    type="button"
-                    onclick="openChapterReader('${escapeHtml(novel.id)}', '${escapeHtml(nextCh.id)}')"
-                    class="px-4 py-2 rounded-xl bg-[var(--pastel-accent)] text-white text-xs sm:text-sm font-bold cursor-pointer"
-                   >
-                    Bab Berikutnya &rarr;
-                   </button>`
-                : `<span></span>`
-            }
+          <div class="mt-8 pt-4 border-t border-[var(--pastel-border)]">
+            ${renderChapterNavBar()}
           </div>
         </article>
       `;
