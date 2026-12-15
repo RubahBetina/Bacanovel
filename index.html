@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KertasBiru — Platform Baca Novel</title>
-  <link rel="icon" type="image/jpeg" href="/logo.jpg" />
-  <link rel="apple-touch-icon" href="/logo.jpg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1697,34 +1697,25 @@
         return `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Bab tidak ditemukan.</div>`;
       }
       return indexed
-        .map(({ ch, num }) => {
+        .map(({ ch }) => {
           const locked = isChapterLocked(ch);
-          const wasLockedNowOpen = ch.isLocked && !locked;
           const isRead = !locked && readChapterIds.includes(ch.id);
           return `
             <button
               type="button"
               onclick="openChapterReader('${escapeHtml(novelId)}', '${escapeHtml(ch.id)}')"
-              class="w-full px-3 py-2 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                isRead ? "bg-emerald-500/[0.04]" : ""
-              }"
+              class="w-full px-3.5 py-2.5 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
             >
-              <div class="min-w-0 flex items-center gap-2">
-                <span class="text-[11px] font-extrabold text-[var(--pastel-muted)] w-8 shrink-0">#${num}</span>
-                ${locked ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true" class="text-xs shrink-0">&#128275;</span>` : !isRead ? `<span aria-hidden="true" class="w-2 h-2 rounded-full bg-[var(--pastel-accent)] shrink-0"></span>` : ""}
-                <span class="text-xs sm:text-sm truncate ${
-                  isRead ? "font-medium text-[var(--pastel-muted)]" : "font-bold text-[var(--pastel-text)]"
-                }">${escapeHtml(ch.title)}</span>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${
-                  locked
-                    ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-bold">Terkunci</span>`
-                    : isRead
-                    ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">&#10003; Sudah dibaca</span>`
-                    : `<span class="px-2 py-0.5 rounded-md bg-[var(--pastel-accent)]/12 text-[var(--pastel-accent)] border border-[var(--pastel-accent)]/30 text-[10px] font-bold">Belum dibaca</span>`
-                }
-              </div>
+              <span class="min-w-0 flex-1 text-xs sm:text-sm truncate ${
+                isRead
+                  ? "font-medium text-slate-400 dark:text-slate-500"
+                  : "font-bold text-[var(--pastel-text)]"
+              }">${escapeHtml(ch.title)}</span>
+              ${
+                locked
+                  ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>`
+                  : ""
+              }
             </button>
           `;
         })
@@ -3054,7 +3045,7 @@
                            Masuk / Daftar Akun &rarr;
                          </button>`
                       : `<p class="text-xs sm:text-sm text-[var(--pastel-muted)] max-w-md mx-auto mb-5">
-                           Buka bab ini secara gratis dengan mengunjungi sponsor kami terlebih dahulu. Setelah terbuka, bab akan tersimpan di perangkat ini.
+                           Tonton atau kunjungi iklan sebentar untuk membuka bab ini secara gratis. Dukunganmu sangat membantu kreator terus berkarya. Setelah terbuka, bab akan tersimpan di perangkat ini.
                          </p>
                          ${
                            unlockingChapterId === chapter.id
@@ -3068,7 +3059,7 @@
                                  onclick="startChapterUnlock('${escapeHtml(chapter.id)}')"
                                  class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
                                 >
-                                 Buka Bab via Sponsor &rarr;
+                                 Buka Kunci
                                 </a>`
                          }`
                   }

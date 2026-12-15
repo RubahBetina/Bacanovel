@@ -11,5 +11,6 @@ fs.copyFileSync(path.join(__dirname, "index.html"), path.join(distDir, "index.ht
 fs.copyFileSync(path.join(__dirname, "sw.js"), path.join(distDir, "sw.js"));
 fs.copyFileSync(path.join(__dirname, "ads.js"), path.join(distDir, "ads.js"));
 fs.copyFileSync(path.join(__dirname, "logo.jpg"), path.join(distDir, "logo.jpg"));
+fs.copyFileSync(path.join(__dirname, "favicon.png"), path.join(distDir, "favicon.png"));
 
-console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js, dist/logo.jpg");
+console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js, dist/logo.jpg, dist/favicon.png");
