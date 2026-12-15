@@ -1758,8 +1758,8 @@
       const primaryGenre = (novel.genres && novel.genres[0]) || "Novel";
 
       return `
-        <article class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl overflow-hidden flex flex-col hover:border-[var(--pastel-accent)] transition-colors">
-          <div class="relative w-full aspect-[2/3] bg-[var(--pastel-soft)] overflow-hidden">
+        <article class="min-w-0 w-full bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl overflow-hidden flex flex-col hover:border-[var(--pastel-accent)] transition-colors">
+          <div class="relative w-full aspect-[3/4] bg-[var(--pastel-soft)] overflow-hidden">
             ${
               novel.cover
                 ? `<img
@@ -2049,7 +2049,7 @@
           </div>
           ${
             latestList.length
-              ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+              ? `<div class="grid grid-cols-[repeat(2,minmax(0,1fr))] md:grid-cols-[repeat(4,minmax(0,1fr))] gap-3.5">
                   ${latestList.map(renderNovelCard).join("")}
                  </div>`
               : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
@@ -2095,7 +2095,7 @@
           </div>
           ${
             completedList.length
-              ? `<div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+              ? `<div class="grid grid-cols-[repeat(2,minmax(0,1fr))] md:grid-cols-[repeat(4,minmax(0,1fr))] gap-3.5">
                   ${completedList.map(renderNovelCard).join("")}
                  </div>`
               : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
@@ -3480,9 +3480,32 @@
           ? "Tamat"
           : "Berlanjut";
 
+        const isCodeTag = (raw) => {
+          const low = String(raw || "").trim().toLowerCase();
+          return (
+            /^\d+$/.test(low) ||
+            /^#\d+$/.test(low) ||
+            low.startsWith("kode:") ||
+            low.startsWith("id:") ||
+            low.startsWith("seri:") ||
+            low.startsWith("series:")
+          );
+        };
+
+        const extractCodeValue = (raw) => {
+          const low = String(raw || "").trim().toLowerCase();
+          if (/^\d+$/.test(low)) return low;
+          if (/^#\d+$/.test(low)) return low.slice(1);
+          if (/^(?:kode|id|seri|series):/i.test(low)) {
+            return low.replace(/^(?:kode|id|seri|series):/i, "").trim();
+          }
+          return "";
+        };
+
         const genres = labels.filter((l) => {
           const low = l.toLowerCase();
           return (
+            !isCodeTag(low) &&
             !low.includes("tamat") &&
             !low.includes("berlanjut") &&
             low !== "ongoing" &&
@@ -3501,6 +3524,10 @@
             !low.startsWith("author:")
           );
         });
+
+        const seriesCodes = Array.from(
+          new Set(labels.map(extractCodeValue).filter(Boolean))
+        );
 
         const feedAuthor =
           (entry.author && entry.author[0] && entry.author[0].name && entry.author[0].name.$t) || "Anonim";
@@ -3521,6 +3548,7 @@
             id,
             title: rawTitle,
             parentName,
+            seriesCodes,
             labels: normLabels,
             isLocked,
             order: index + 1,
@@ -3535,6 +3563,7 @@
             author,
             status,
             genres: genres.length ? genres : ["Novel"],
+            seriesCodes,
             cover,
             synopsis,
             views: list.length - index,
@@ -3544,19 +3573,36 @@
       });
 
       const normTitle = (str) => String(str || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const normNumCode = (code) => (/^\d+$/.test(code) ? String(parseInt(code, 10)) : code);
 
       parsedChapters.forEach((ch) => {
         const chLabels = Array.isArray(ch.labels) ? ch.labels : [];
+        const chCodes = Array.isArray(ch.seriesCodes) ? ch.seriesCodes : [];
         let matchedNovel = null;
 
-        // 1. Cocokkan label berawalan "novel:<judul>"
-        if (ch.parentName) {
+        // 1. Cocokkan label kode angka (misal buku & bab sama-sama diberi label "1" atau "2")
+        if (chCodes.length) {
+          matchedNovel = parsedNovels.find((n) => {
+            const nCodes = Array.isArray(n.seriesCodes) ? n.seriesCodes : [];
+            return chCodes.some((c) => nCodes.includes(c));
+          });
+          if (!matchedNovel) {
+            const chNormNums = chCodes.map(normNumCode);
+            matchedNovel = parsedNovels.find((n) => {
+              const nCodes = Array.isArray(n.seriesCodes) ? n.seriesCodes : [];
+              return nCodes.some((nc) => chNormNums.includes(normNumCode(nc)));
+            });
+          }
+        }
+
+        // 2. Cocokkan label berawalan "novel:<judul>"
+        if (!matchedNovel && ch.parentName) {
           matchedNovel =
             parsedNovels.find((n) => normTitle(n.title) === ch.parentName) ||
             parsedNovels.find((n) => normTitle(n.title).includes(ch.parentName));
         }
 
-        // 2. Cocokkan label judul buku langsung (misal label "Jebakan Selir")
+        // 3. Cocokkan label judul buku langsung (misal label "Jebakan Selir")
         if (!matchedNovel && chLabels.length) {
           matchedNovel = parsedNovels.find((n) => chLabels.includes(normTitle(n.title)));
           if (!matchedNovel) {
@@ -3567,6 +3613,7 @@
                 if (
                   !lbl ||
                   lbl.length < 3 ||
+                  /^\d+$/.test(lbl) ||
                   lbl === "chapter" ||
                   lbl === "bab" ||
                   lbl === "locked" ||
@@ -3586,7 +3633,7 @@
           }
         }
 
-        // 3. Cocokkan judul postingan bab jika memuat judul novel
+        // 4. Cocokkan judul postingan bab jika memuat judul novel
         if (!matchedNovel) {
           const chTitleLow = normTitle(ch.title);
           matchedNovel = parsedNovels.find((n) => {
@@ -3595,7 +3642,7 @@
           });
         }
 
-        // 4. Fallback hanya jika situs baru punya 1 novel saja
+        // 5. Fallback hanya jika situs baru punya 1 novel saja
         if (!matchedNovel && parsedNovels.length === 1) {
           matchedNovel = parsedNovels[0];
         }
