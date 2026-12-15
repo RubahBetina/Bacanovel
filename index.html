@@ -528,6 +528,7 @@
     let confirmDeleteCommentId = null;
     let isSubmittingComment = false;
     let commentStatusMessage = "";
+    let selectedReviewRating = 5;
     let currentView = "home";
     let activeNovelId = null;
     let activeChapterId = null;
@@ -1309,9 +1310,12 @@
       activeNovelId = novelId;
       activeChapterId = null;
       chapterSearchQuery = "";
+      replyTarget = null;
+      confirmDeleteCommentId = null;
       commentStatusMessage = "";
+      selectedReviewRating = 5;
       renderView();
-      fetchRemoteComments(novelId);
+      fetchRemoteComments(getReviewKey(novelId));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -1538,6 +1542,9 @@
       activeNovelId = novelId;
       activeChapterId = chapterId;
       chapterErrorMessage = "";
+      replyTarget = null;
+      confirmDeleteCommentId = null;
+      commentStatusMessage = "";
 
       const chapters = getChaptersForNovel(novelId);
       const targetChapter = chapters.find((c) => c.id === chapterId) || chapters[0];
@@ -1548,6 +1555,7 @@
       } else {
         renderView();
       }
+      fetchRemoteComments(chapterId);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -2348,6 +2356,79 @@
       return false;
     }
 
+    function getReviewKey(novelId) {
+      return novelId ? `review::${novelId}` : "";
+    }
+
+    function parseRatingFromComment(item) {
+      if (!item) return { rating: 0, cleanText: "" };
+      const rawText = String(item.text || "").trim();
+      const match = rawText.match(/^\[RATE:([1-5])\]\s*/i);
+      if (match) {
+        return {
+          rating: Number(match[1]) || 0,
+          cleanText: rawText.slice(match[0].length).trim()
+        };
+      }
+      const explicitRating = Number(item.rating) || 0;
+      return {
+        rating: explicitRating >= 1 && explicitRating <= 5 ? explicitRating : 0,
+        cleanText: rawText
+      };
+    }
+
+    function getNovelRatingSummary(novelId) {
+      const list = Array.isArray(commentsMap[getReviewKey(novelId)]) ? commentsMap[getReviewKey(novelId)] : [];
+      let sum = 0;
+      let count = 0;
+      list.forEach((item) => {
+        if (!item || item.parentId) return;
+        const parsed = parseRatingFromComment(item);
+        if (parsed.rating >= 1 && parsed.rating <= 5) {
+          sum += parsed.rating;
+          count += 1;
+        }
+      });
+      return {
+        count,
+        average: count > 0 ? sum / count : 0
+      };
+    }
+
+    function getStarSvg(filled, sizeClass) {
+      const cls = `${sizeClass || "w-3.5 h-3.5"} ${
+        filled ? "text-amber-400" : "text-slate-300 dark:text-slate-600"
+      }`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="${cls}" aria-hidden="true"><path d="M12 2.25l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.15l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.25z"/></svg>`;
+    }
+
+    function renderStarsDisplay(rating, sizeClass) {
+      const rounded = Math.round(Number(rating) || 0);
+      let html = "";
+      for (let i = 1; i <= 5; i++) {
+        html += getStarSvg(i <= rounded, sizeClass);
+      }
+      return html;
+    }
+
+    function setReviewRating(stars) {
+      const val = Math.min(5, Math.max(1, Number(stars) || 5));
+      selectedReviewRating = val;
+      const picker = document.getElementById("reviewStarPicker");
+      if (picker) {
+        const btns = picker.querySelectorAll("button[data-star]");
+        btns.forEach((btn) => {
+          const s = Number(btn.getAttribute("data-star")) || 0;
+          btn.innerHTML = getStarSvg(s <= val, "w-6 h-6");
+          btn.setAttribute("aria-pressed", s <= val ? "true" : "false");
+        });
+      }
+      const labelEl = document.getElementById("reviewRatingLabel");
+      if (labelEl) {
+        labelEl.textContent = `${val} / 5`;
+      }
+    }
+
     function mergeCommentsList(novelId, incomingList) {
       const existing = Array.isArray(commentsMap[novelId]) ? commentsMap[novelId] : [];
       const seen = new Set();
@@ -2371,6 +2452,7 @@
           replyToAuthor: String(item.replyToAuthor || "").trim(),
           author: String(item.author || "Pembaca").trim() || "Pembaca",
           text: String(item.text || "").trim(),
+          rating: Number(item.rating) || 0,
           createdAt: String(item.createdAt || "").trim(),
           ownerToken: String(item.ownerToken || "").trim(),
           createdAtMs: Number(item.createdAtMs) || 0,
@@ -2405,7 +2487,14 @@
         const list = Array.isArray(data) ? data : Array.isArray(data && data.comments) ? data.comments : null;
         if (!Array.isArray(list)) return;
         mergeCommentsList(novelId, list);
-        if (currentView === "detail" && activeNovelId === novelId) {
+        const activeId = (document.activeElement && document.activeElement.id) || "";
+        const isTypingDiscussion = ["commentBodyInput", "commentNameInput", "replyBodyInput", "replyNameInput"].includes(activeId);
+        if (isTypingDiscussion) return;
+        const isOnTargetDetail =
+          currentView === "detail" &&
+          (activeNovelId === novelId || getReviewKey(activeNovelId) === novelId);
+        const isOnTargetReader = currentView === "reader" && activeChapterId === novelId;
+        if (isOnTargetDetail || isOnTargetReader) {
           renderView();
         }
       } catch (_err) {}
@@ -2459,13 +2548,14 @@
       saveLocalCommentMeta();
 
       const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
+      const isReviewMode = String(novelId || "").startsWith("review::");
       if (!endpoint) {
-        commentStatusMessage = "Komentar dihapus.";
+        commentStatusMessage = isReviewMode ? "Review dihapus." : "Komentar dihapus.";
         renderView();
         return;
       }
 
-      commentStatusMessage = "Menghapus komentar...";
+      commentStatusMessage = isReviewMode ? "Menghapus review..." : "Menghapus komentar...";
       renderView();
 
       try {
@@ -2480,9 +2570,9 @@
             ownerToken: clientToken
           })
         });
-        commentStatusMessage = "Komentar berhasil dihapus.";
+        commentStatusMessage = isReviewMode ? "Review berhasil dihapus." : "Komentar berhasil dihapus.";
       } catch (_err) {
-        commentStatusMessage = "Komentar dihapus di perangkat ini.";
+        commentStatusMessage = isReviewMode ? "Review dihapus di perangkat ini." : "Komentar dihapus di perangkat ini.";
       } finally {
         renderView();
       }
@@ -2493,6 +2583,7 @@
       if (isSubmittingComment) return;
 
       const isReply = Boolean(parentId);
+      const isReviewMode = !isReply && String(novelId || "").startsWith("review::");
       const nameInput = document.getElementById(isReply ? "replyNameInput" : "commentNameInput");
       const bodyInput = document.getElementById(isReply ? "replyBodyInput" : "commentBodyInput");
       if (!nameInput || !bodyInput) return;
@@ -2501,8 +2592,11 @@
         ? String(currentUser.username).trim()
         : String(nameInput.value || "").trim();
       const author = rawName || "Pembaca";
-      const text = String(bodyInput.value || "").trim();
-      if (!text) return;
+      const rawText = String(bodyInput.value || "").trim();
+      if (!rawText) return;
+
+      const ratingToAttach = isReviewMode ? Math.min(5, Math.max(1, Number(selectedReviewRating) || 5)) : 0;
+      const text = ratingToAttach ? `[RATE:${ratingToAttach}] ${rawText}` : rawText;
 
       if (rawName && !(currentUser && currentUser.username)) {
         savedCommenterName = rawName;
@@ -2517,6 +2611,7 @@
         replyToAuthor: String(replyToAuthor || "").trim(),
         author,
         text,
+        rating: ratingToAttach,
         createdAt: new Date().toLocaleDateString("id-ID", {
           day: "numeric",
           month: "short",
@@ -2540,13 +2635,21 @@
 
       const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
       if (!endpoint) {
-        commentStatusMessage = isReply ? "Balasan tersimpan di perangkat ini." : "Komentar tersimpan di perangkat ini.";
+        commentStatusMessage = isReply
+          ? "Balasan tersimpan di perangkat ini."
+          : isReviewMode
+          ? "Review tersimpan di perangkat ini."
+          : "Komentar tersimpan di perangkat ini.";
         renderView();
         return;
       }
 
       isSubmittingComment = true;
-      commentStatusMessage = isReply ? "Mengirim balasan..." : "Mengirim komentar...";
+      commentStatusMessage = isReply
+        ? "Mengirim balasan..."
+        : isReviewMode
+        ? "Mengirim review..."
+        : "Mengirim komentar...";
       renderView();
 
       try {
@@ -2566,7 +2669,11 @@
             ownerToken: clientToken
           })
         });
-        commentStatusMessage = isReply ? "Balasan terkirim." : "Komentar terkirim.";
+        commentStatusMessage = isReply
+          ? "Balasan terkirim."
+          : isReviewMode
+          ? "Review terkirim."
+          : "Komentar terkirim.";
         setTimeout(() => fetchRemoteComments(novelId), 900);
       } catch (_err) {
         commentStatusMessage = "Tersimpan lokal.";
@@ -2574,6 +2681,269 @@
         isSubmittingComment = false;
         renderView();
       }
+    }
+
+    function renderDiscussionSection(targetKey, options) {
+      const mode = (options && options.mode) || "comment";
+      const isReview = mode === "review";
+      const items = Array.isArray(commentsMap[targetKey]) ? commentsMap[targetKey] : [];
+      const itemIdSet = new Set(items.map((item) => item.id));
+      const topItems = items.filter((item) => !item.parentId || !itemIdSet.has(item.parentId));
+      const repliesByParent = {};
+      items.forEach((item) => {
+        if (item.parentId && itemIdSet.has(item.parentId)) {
+          if (!repliesByParent[item.parentId]) repliesByParent[item.parentId] = [];
+          repliesByParent[item.parentId].unshift(item);
+        }
+      });
+
+      const sectionId = isReview ? 'id="novelReviewSection"' : 'id="chapterCommentSection"';
+      const heading = isReview
+        ? `Review Pembaca (${topItems.length})`
+        : `Komentar Pembaca (${topItems.length})`;
+      const placeholderText = isReview
+        ? "Tulis review kamu tentang novel ini..."
+        : "Tulis komentar tentang bab ini...";
+      const submitLabel = isReview ? "Kirim Review" : "Kirim Komentar";
+      const emptyLabel = isReview
+        ? "Belum ada review. Jadilah yang pertama memberi rating & ulasan."
+        : "Belum ada komentar di bab ini. Jadilah yang pertama berkomentar.";
+
+      const renderItemActions = (item, threadParentId) => {
+        const canDelete = isOwnComment(item);
+        const isConfirming = confirmDeleteCommentId === item.id;
+        return `
+          <div class="flex flex-wrap items-center gap-3 mt-2 text-[11px] font-bold">
+            <button
+              type="button"
+              onclick="startReplyToComment('${escapeHtml(targetKey)}', '${escapeHtml(threadParentId)}', '${escapeHtml(item.author)}')"
+              class="text-[var(--pastel-accent)] hover:underline cursor-pointer"
+            >
+              Balas
+            </button>
+            ${
+              canDelete
+                ? isConfirming
+                  ? `<span class="inline-flex items-center gap-2 text-[var(--pastel-muted)]">
+                      Hapus?
+                      <button
+                        type="button"
+                        onclick="confirmDeleteComment('${escapeHtml(targetKey)}', '${escapeHtml(item.id)}')"
+                        class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                      >
+                        Ya
+                      </button>
+                      <button
+                        type="button"
+                        onclick="cancelDeleteComment()"
+                        class="text-[var(--pastel-muted)] hover:underline cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                     </span>`
+                  : `<button
+                      type="button"
+                      onclick="requestDeleteComment('${escapeHtml(item.id)}')"
+                      class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                     >
+                      Hapus
+                     </button>`
+                : ""
+            }
+          </div>
+        `;
+      };
+
+      const starPickerHtml = isReview
+        ? `<div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]">
+             <span class="text-xs font-bold text-[var(--pastel-muted)]">Beri Bintang</span>
+             <div class="flex items-center gap-2">
+               <div id="reviewStarPicker" class="flex items-center gap-1">
+                 ${[1, 2, 3, 4, 5]
+                   .map(
+                     (starNum) => `
+                       <button
+                         type="button"
+                         data-star="${starNum}"
+                         onclick="setReviewRating(${starNum})"
+                         aria-label="Beri ${starNum} bintang"
+                         aria-pressed="${starNum <= selectedReviewRating ? "true" : "false"}"
+                         class="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                       >
+                         ${getStarSvg(starNum <= selectedReviewRating, "w-6 h-6")}
+                       </button>
+                     `
+                   )
+                   .join("")}
+               </div>
+               <span id="reviewRatingLabel" class="text-xs font-extrabold text-amber-500 min-w-[34px] text-right">${selectedReviewRating} / 5</span>
+             </div>
+           </div>`
+        : "";
+
+      return `
+        <div ${sectionId} class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-base font-extrabold">${heading}</h2>
+            ${
+              COMMENTS_ENDPOINT_URL
+                ? `<button
+                    type="button"
+                    onclick="fetchRemoteComments('${escapeHtml(targetKey)}')"
+                    class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
+                   >
+                    Muat Ulang
+                   </button>`
+                : ""
+            }
+          </div>
+
+          <form onsubmit="submitNovelComment(event, '${escapeHtml(targetKey)}', '', '')" class="space-y-3 mb-5">
+            ${starPickerHtml}
+            ${
+              currentUser && currentUser.username
+                ? `<div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-xs">
+                     <span class="font-bold">Sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span></span>
+                     <input id="commentNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
+                   </div>`
+                : `<input
+                     id="commentNameInput"
+                     type="text"
+                     value="${escapeHtml(savedCommenterName)}"
+                     placeholder="Nama kamu..."
+                     class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
+                   />`
+            }
+            <textarea
+              id="commentBodyInput"
+              rows="3"
+              required
+              placeholder="${placeholderText}"
+              class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
+            ></textarea>
+            <div class="flex items-center gap-3 flex-wrap">
+              <button
+                type="submit"
+                ${isSubmittingComment ? "disabled" : ""}
+                class="px-4 py-2 rounded-xl bg-[var(--pastel-accent)] text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+              >
+                ${isSubmittingComment ? "Mengirim..." : submitLabel}
+              </button>
+              ${
+                commentStatusMessage
+                  ? `<span class="text-xs font-semibold text-[var(--pastel-muted)]">${escapeHtml(commentStatusMessage)}</span>`
+                  : ""
+              }
+            </div>
+          </form>
+
+          ${
+            !topItems.length
+              ? `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">${emptyLabel}</p>`
+              : `<div class="space-y-3">
+                  ${topItems
+                    .map((c) => {
+                      const replies = repliesByParent[c.id] || [];
+                      const isReplyingHere = replyTarget && replyTarget.novelId === targetKey && replyTarget.parentId === c.id;
+                      const parsed = parseRatingFromComment(c);
+                      return `
+                        <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]">
+                          <div class="flex items-center justify-between gap-2 mb-1">
+                            <div class="flex items-center gap-2 flex-wrap min-w-0">
+                              <span class="text-xs font-extrabold truncate">${escapeHtml(c.author)}</span>
+                              ${
+                                parsed.rating > 0
+                                  ? `<span class="inline-flex items-center gap-0.5">${renderStarsDisplay(parsed.rating, "w-3.5 h-3.5")}</span>`
+                                  : ""
+                              }
+                            </div>
+                            <span class="text-[11px] text-[var(--pastel-muted)] shrink-0">${escapeHtml(c.createdAt || "")}</span>
+                          </div>
+                          <p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line">${escapeHtml(parsed.cleanText)}</p>
+                          ${renderItemActions(c, c.id)}
+
+                          ${
+                            isReplyingHere
+                              ? `<form onsubmit="submitNovelComment(event, '${escapeHtml(targetKey)}', '${escapeHtml(c.id)}', '${escapeHtml(replyTarget.replyToAuthor)}')" class="mt-3 p-3 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] space-y-2.5">
+                                  <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-bold text-[var(--pastel-accent)]">
+                                      Membalas @${escapeHtml(replyTarget.replyToAuthor)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onclick="cancelReplyToComment()"
+                                      class="text-[11px] font-bold text-[var(--pastel-muted)] hover:underline cursor-pointer"
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                  ${
+                                    currentUser && currentUser.username
+                                      ? `<div class="px-3 py-1.5 rounded-lg bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-[11px] font-bold">
+                                           Sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span>
+                                           <input id="replyNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
+                                         </div>`
+                                      : `<input
+                                           id="replyNameInput"
+                                           type="text"
+                                           value="${escapeHtml(savedCommenterName)}"
+                                           placeholder="Nama kamu..."
+                                           class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
+                                         />`
+                                  }
+                                  <textarea
+                                    id="replyBodyInput"
+                                    rows="2"
+                                    required
+                                    placeholder="Tulis balasan untuk ${escapeHtml(replyTarget.replyToAuthor)}..."
+                                    class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
+                                  ></textarea>
+                                  <button
+                                    type="submit"
+                                    ${isSubmittingComment ? "disabled" : ""}
+                                    class="px-3.5 py-1.5 rounded-lg bg-[var(--pastel-accent)] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                                  >
+                                    ${isSubmittingComment ? "Mengirim..." : "Kirim Balasan"}
+                                  </button>
+                                 </form>`
+                              : ""
+                          }
+
+                          ${
+                            replies.length
+                              ? `<div class="mt-3 ml-2 sm:ml-5 pl-3 border-l-2 border-[var(--pastel-border)] space-y-2.5">
+                                  ${replies
+                                    .map((r) => {
+                                      const parsedReply = parseRatingFromComment(r);
+                                      return `
+                                        <div class="p-2.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)]">
+                                          <div class="flex items-center justify-between gap-2 mb-1">
+                                            <span class="text-xs font-extrabold">${escapeHtml(r.author)}</span>
+                                            <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(r.createdAt || "")}</span>
+                                          </div>
+                                          <p class="text-xs leading-relaxed">
+                                            ${
+                                              r.replyToAuthor
+                                                ? `<span class="font-bold text-[var(--pastel-accent)]">@${escapeHtml(r.replyToAuthor)}</span> `
+                                                : ""
+                                            }${escapeHtml(parsedReply.cleanText)}
+                                          </p>
+                                          ${renderItemActions(r, c.id)}
+                                        </div>
+                                      `;
+                                    })
+                                    .join("")}
+                                 </div>`
+                              : ""
+                          }
+                        </div>
+                      `;
+                    })
+                    .join("")}
+                </div>`
+          }
+        </div>
+      `;
     }
 
     function renderDetailView() {
@@ -2595,7 +2965,7 @@
 
       const chapters = getChaptersForNovel(novel.id);
       const isBookmarked = bookmarks.includes(novel.id);
-      const comments = Array.isArray(commentsMap[novel.id]) ? commentsMap[novel.id] : [];
+      const ratingSummary = getNovelRatingSummary(novel.id);
 
       return `
         <div class="mb-4">
@@ -2609,12 +2979,30 @@
         </div>
 
         <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 mb-5 grid grid-cols-1 sm:grid-cols-[180px_minmax(0,1fr)] gap-5">
-          <div class="w-40 sm:w-full aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] mx-auto sm:mx-0">
-            ${
-              novel.cover
-                ? `<img src="${escapeHtml(novel.cover)}" alt="${escapeHtml(novel.title)}" class="w-full h-full object-cover object-top block" />`
-                : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-xs font-bold text-[var(--pastel-muted)]">${escapeHtml(novel.title)}</div>`
-            }
+          <div class="w-40 sm:w-full mx-auto sm:mx-0">
+            <div class="aspect-[3/4] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)]">
+              ${
+                novel.cover
+                  ? `<img src="${escapeHtml(novel.cover)}" alt="${escapeHtml(novel.title)}" class="w-full h-full object-cover object-top block" />`
+                  : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-xs font-bold text-[var(--pastel-muted)]">${escapeHtml(novel.title)}</div>`
+              }
+            </div>
+            <button
+              type="button"
+              onclick="const revEl = document.getElementById('novelReviewSection'); if (revEl) revEl.scrollIntoView({ behavior: 'smooth' });"
+              class="mt-2.5 w-full px-2.5 py-2 rounded-xl bg-[var(--pastel-bg)] hover:border-[var(--pastel-accent)] border border-[var(--pastel-border)] text-center cursor-pointer transition-colors"
+            >
+              <div class="flex items-center justify-center gap-0.5 mb-0.5">
+                ${renderStarsDisplay(ratingSummary.average, "w-4 h-4")}
+              </div>
+              <div class="text-[11px] font-bold text-[var(--pastel-muted)]">
+                ${
+                  ratingSummary.count > 0
+                    ? `${ratingSummary.average.toFixed(1)} / 5 (${ratingSummary.count} review)`
+                    : "Belum ada rating"
+                }
+              </div>
+            </button>
           </div>
           <div>
             <div class="flex items-start justify-between gap-2 mb-2">
@@ -2719,212 +3107,7 @@
           }
         </div>
 
-        <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5">
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h2 class="text-base font-extrabold">Komentar Pembaca (${comments.length})</h2>
-            ${
-              COMMENTS_ENDPOINT_URL
-                ? `<button
-                    type="button"
-                    onclick="fetchRemoteComments('${escapeHtml(novel.id)}')"
-                    class="text-xs font-bold text-[var(--pastel-accent)] hover:underline cursor-pointer"
-                   >
-                    Muat Ulang
-                   </button>`
-                : ""
-            }
-          </div>
-          <form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}', '', '')" class="space-y-3 mb-5">
-            ${
-              currentUser && currentUser.username
-                ? `<div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-xs">
-                     <span class="font-bold">Berkomentar sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span></span>
-                     <input id="commentNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
-                   </div>`
-                : `<input
-                     id="commentNameInput"
-                     type="text"
-                     value="${escapeHtml(savedCommenterName)}"
-                     placeholder="Nama kamu..."
-                     class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
-                   />`
-            }
-            <textarea
-              id="commentBodyInput"
-              rows="3"
-              required
-              placeholder="Tulis komentar tentang novel ini..."
-              class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
-            ></textarea>
-            <div class="flex items-center gap-3 flex-wrap">
-              <button
-                type="submit"
-                ${isSubmittingComment ? "disabled" : ""}
-                class="px-4 py-2 rounded-xl bg-[var(--pastel-accent)] text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
-              >
-                ${isSubmittingComment ? "Mengirim..." : "Kirim Komentar"}
-              </button>
-              ${
-                commentStatusMessage
-                  ? `<span class="text-xs font-semibold text-[var(--pastel-muted)]">${escapeHtml(commentStatusMessage)}</span>`
-                  : ""
-              }
-            </div>
-          </form>
-
-          ${(() => {
-            if (!comments.length) {
-              return `<p class="text-xs sm:text-sm text-[var(--pastel-muted)]">Belum ada komentar. Jadilah yang pertama berkomentar.</p>`;
-            }
-            const commentIdSet = new Set(comments.map((item) => item.id));
-            const topComments = comments.filter((item) => !item.parentId || !commentIdSet.has(item.parentId));
-            const repliesByParent = {};
-            comments.forEach((item) => {
-              if (item.parentId && commentIdSet.has(item.parentId)) {
-                if (!repliesByParent[item.parentId]) repliesByParent[item.parentId] = [];
-                repliesByParent[item.parentId].unshift(item);
-              }
-            });
-
-            const renderCommentActions = (item, threadParentId) => {
-              const canDelete = isOwnComment(item);
-              const isConfirming = confirmDeleteCommentId === item.id;
-              return `
-                <div class="flex flex-wrap items-center gap-3 mt-2 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onclick="startReplyToComment('${escapeHtml(novel.id)}', '${escapeHtml(threadParentId)}', '${escapeHtml(item.author)}')"
-                    class="text-[var(--pastel-accent)] hover:underline cursor-pointer"
-                  >
-                    Balas
-                  </button>
-                  ${
-                    canDelete
-                      ? isConfirming
-                        ? `<span class="inline-flex items-center gap-2 text-[var(--pastel-muted)]">
-                            Hapus?
-                            <button
-                              type="button"
-                              onclick="confirmDeleteComment('${escapeHtml(novel.id)}', '${escapeHtml(item.id)}')"
-                              class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                            >
-                              Ya
-                            </button>
-                            <button
-                              type="button"
-                              onclick="cancelDeleteComment()"
-                              class="text-[var(--pastel-muted)] hover:underline cursor-pointer"
-                            >
-                              Batal
-                            </button>
-                           </span>`
-                        : `<button
-                            type="button"
-                            onclick="requestDeleteComment('${escapeHtml(item.id)}')"
-                            class="text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                           >
-                            Hapus
-                           </button>`
-                      : ""
-                  }
-                </div>
-              `;
-            };
-
-            return `<div class="space-y-3">
-              ${topComments
-                .map((c) => {
-                  const replies = repliesByParent[c.id] || [];
-                  const isReplyingHere = replyTarget && replyTarget.novelId === novel.id && replyTarget.parentId === c.id;
-                  return `
-                    <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]">
-                      <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="text-xs font-extrabold">${escapeHtml(c.author)}</span>
-                        <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(c.createdAt || "")}</span>
-                      </div>
-                      <p class="text-xs sm:text-sm leading-relaxed">${escapeHtml(c.text)}</p>
-                      ${renderCommentActions(c, c.id)}
-
-                      ${
-                        isReplyingHere
-                          ? `<form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}', '${escapeHtml(c.id)}', '${escapeHtml(replyTarget.replyToAuthor)}')" class="mt-3 p-3 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] space-y-2.5">
-                              <div class="flex items-center justify-between gap-2">
-                                <span class="text-[11px] font-bold text-[var(--pastel-accent)]">
-                                  Membalas @${escapeHtml(replyTarget.replyToAuthor)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onclick="cancelReplyToComment()"
-                                  class="text-[11px] font-bold text-[var(--pastel-muted)] hover:underline cursor-pointer"
-                                >
-                                  Batal
-                                </button>
-                              </div>
-                              ${
-                                currentUser && currentUser.username
-                                  ? `<div class="px-3 py-1.5 rounded-lg bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-[11px] font-bold">
-                                       Sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span>
-                                       <input id="replyNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
-                                     </div>`
-                                  : `<input
-                                       id="replyNameInput"
-                                       type="text"
-                                       value="${escapeHtml(savedCommenterName)}"
-                                       placeholder="Nama kamu..."
-                                       class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
-                                     />`
-                              }
-                              <textarea
-                                id="replyBodyInput"
-                                rows="2"
-                                required
-                                placeholder="Tulis balasan untuk ${escapeHtml(replyTarget.replyToAuthor)}..."
-                                class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
-                              ></textarea>
-                              <button
-                                type="submit"
-                                ${isSubmittingComment ? "disabled" : ""}
-                                class="px-3.5 py-1.5 rounded-lg bg-[var(--pastel-accent)] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                              >
-                                ${isSubmittingComment ? "Mengirim..." : "Kirim Balasan"}
-                              </button>
-                             </form>`
-                          : ""
-                      }
-
-                      ${
-                        replies.length
-                          ? `<div class="mt-3 ml-2 sm:ml-5 pl-3 border-l-2 border-[var(--pastel-border)] space-y-2.5">
-                              ${replies
-                                .map(
-                                  (r) => `
-                                    <div class="p-2.5 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)]">
-                                      <div class="flex items-center justify-between gap-2 mb-1">
-                                        <span class="text-xs font-extrabold">${escapeHtml(r.author)}</span>
-                                        <span class="text-[11px] text-[var(--pastel-muted)]">${escapeHtml(r.createdAt || "")}</span>
-                                      </div>
-                                      <p class="text-xs leading-relaxed">
-                                        ${
-                                          r.replyToAuthor
-                                            ? `<span class="font-bold text-[var(--pastel-accent)]">@${escapeHtml(r.replyToAuthor)}</span> `
-                                            : ""
-                                        }${escapeHtml(r.text)}
-                                      </p>
-                                      ${renderCommentActions(r, c.id)}
-                                    </div>
-                                  `
-                                )
-                                .join("")}
-                             </div>`
-                          : ""
-                      }
-                    </div>
-                  `;
-                })
-                .join("")}
-            </div>`;
-          })()}
-        </div>
+        ${renderDiscussionSection(getReviewKey(novel.id), { mode: "review" })}
       `;
     }
 
@@ -3104,6 +3287,10 @@
             ${renderChapterNavBar()}
           </div>
         </article>
+
+        <div class="mt-5">
+          ${renderDiscussionSection(chapter.id, { mode: "comment" })}
+        </div>
       `;
     }
 
