@@ -2653,8 +2653,16 @@
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-1.5">
                 Sinopsis
               </div>
-              <div class="max-h-48 sm:max-h-56 overflow-y-auto pr-1.5">
-                <p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line">${escapeHtml(novel.synopsis || "Sinopsis belum tersedia.")}</p>
+              <div class="max-h-48 sm:max-h-56 overflow-y-auto pr-1.5 space-y-2">
+                ${(novel.synopsis || "Sinopsis belum tersedia.")
+                  .split(/\n+/)
+                  .map((p) => p.trim())
+                  .filter(Boolean)
+                  .map(
+                    (p) =>
+                      `<p class="text-xs sm:text-sm leading-relaxed text-justify indent-6">${escapeHtml(p)}</p>`
+                  )
+                  .join("")}
               </div>
             </div>
 
@@ -3072,37 +3080,62 @@
       `;
     }
 
-    function wrapCanvasLines(ctx, text, maxWidth) {
+    function wrapCanvasLines(ctx, text, maxWidth, firstLineIndent) {
       const words = String(text || "").split(/\s+/).filter(Boolean);
       const lines = [];
-      let currentLine = "";
+      let currentWords = [];
+      let isFirstLine = true;
+      const normalSpaceWidth = ctx.measureText(" ").width;
+
+      function currentLimit() {
+        return isFirstLine ? Math.max(80, maxWidth - firstLineIndent) : maxWidth;
+      }
+
+      function measureWordsJoined(arr) {
+        if (!arr.length) return 0;
+        let w = 0;
+        for (let i = 0; i < arr.length; i++) {
+          if (i > 0) w += normalSpaceWidth;
+          w += ctx.measureText(arr[i]).width;
+        }
+        return w;
+      }
 
       for (const word of words) {
-        const candidate = currentLine ? `${currentLine} ${word}` : word;
-        if (ctx.measureText(candidate).width <= maxWidth) {
-          currentLine = candidate;
+        const limit = currentLimit();
+        const candidate = [...currentWords, word];
+        if (measureWordsJoined(candidate) <= limit) {
+          currentWords.push(word);
         } else {
-          if (currentLine) {
-            lines.push(currentLine);
-            currentLine = "";
+          if (currentWords.length) {
+            lines.push({ words: currentWords, isFirstLine, isLastLine: false });
+            isFirstLine = false;
+            currentWords = [];
           }
-          if (ctx.measureText(word).width <= maxWidth) {
-            currentLine = word;
+          const nextLimit = currentLimit();
+          if (ctx.measureText(word).width <= nextLimit) {
+            currentWords = [word];
           } else {
             let chunk = "";
             for (const ch of word) {
-              if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
-                lines.push(chunk);
+              if (ctx.measureText(chunk + ch).width > nextLimit && chunk) {
+                lines.push({ words: [chunk], isFirstLine, isLastLine: false });
+                isFirstLine = false;
                 chunk = ch;
               } else {
                 chunk += ch;
               }
             }
-            currentLine = chunk;
+            if (chunk) currentWords = [chunk];
           }
         }
       }
-      if (currentLine) lines.push(currentLine);
+
+      if (currentWords.length) {
+        lines.push({ words: currentWords, isFirstLine, isLastLine: true });
+      } else if (lines.length) {
+        lines[lines.length - 1].isLastLine = true;
+      }
       return lines;
     }
 
@@ -3126,7 +3159,8 @@
       const isMobile = width < 500;
       const fontSize = isMobile ? 15 : 16;
       const lineHeight = Math.round(fontSize * 1.85);
-      const paragraphGap = Math.round(fontSize * 1.15);
+      const paragraphGap = Math.round(fontSize * 0.72);
+      const firstLineIndent = Math.round(fontSize * 1.65);
       const fontSpec = `400 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
       const isDark = document.documentElement.classList.contains("dark");
       const textColor = isDark ? "#eef4ff" : "#162b4d";
@@ -3138,9 +3172,9 @@
       if (!mCtx) return;
       mCtx.font = fontSpec;
 
-      const wrappedParagraphs = paragraphs.map((p) => wrapCanvasLines(mCtx, p, width));
+      const wrappedParagraphs = paragraphs.map((p) => wrapCanvasLines(mCtx, p, width, firstLineIndent));
       if (!wrappedParagraphs.length) {
-        wrappedParagraphs.push(["Isi bab belum tersedia."]);
+        wrappedParagraphs.push([{ words: ["Isi", "bab", "belum", "tersedia."], isFirstLine: true, isLastLine: true }]);
       }
 
       // Bagi menjadi beberapa blok canvas (maks ~1000px per canvas) agar tajam di semua layar & aman dari batas height mobile
@@ -3189,15 +3223,49 @@
         }
         ctx.restore();
 
-        // Gambar teks bab
+        // Gambar teks bab (rata kanan-kiri & indentasi awal paragraf)
         ctx.font = fontSpec;
         ctx.fillStyle = textColor;
         ctx.textBaseline = "top";
 
         let y = 4;
         for (const lines of chunk.paragraphs) {
-          for (const line of lines) {
-            ctx.fillText(line, 0, y);
+          for (const lineObj of lines) {
+            const words = lineObj.words || [];
+            const startX = lineObj.isFirstLine ? firstLineIndent : 0;
+            if (!words.length) {
+              y += lineHeight;
+              continue;
+            }
+
+            const availWidth = lineObj.isFirstLine ? Math.max(80, width - firstLineIndent) : width;
+            if (lineObj.isLastLine || words.length <= 1) {
+              ctx.fillText(words.join(" "), startX, y);
+            } else {
+              let wordsWidth = 0;
+              for (let i = 0; i < words.length; i++) {
+                wordsWidth += ctx.measureText(words[i]).width;
+              }
+              const gapCount = words.length - 1;
+              const rawGap = (availWidth - wordsWidth) / gapCount;
+              const maxReasonableGap = fontSize * 1.85;
+
+              if (rawGap > maxReasonableGap) {
+                ctx.fillText(words.join(" "), startX, y);
+              } else {
+                let cursorX = startX;
+                for (let i = 0; i < words.length; i++) {
+                  const wStr = words[i];
+                  if (i === words.length - 1) {
+                    const lastW = ctx.measureText(wStr).width;
+                    ctx.fillText(wStr, width - lastW, y);
+                  } else {
+                    ctx.fillText(wStr, cursorX, y);
+                    cursorX += ctx.measureText(wStr).width + rawGap;
+                  }
+                }
+              }
+            }
             y += lineHeight;
           }
           y += paragraphGap;
