@@ -312,7 +312,7 @@
     <div class="px-4 py-3 border-b border-[var(--pastel-border)] flex items-center justify-between gap-2">
       <div>
         <h2 class="text-xs sm:text-sm font-extrabold">Notifikasi Update</h2>
-        <p class="text-[11px] text-[var(--pastel-muted)]">Buku (Series) &amp; Bab (Chapter) terbaru</p>
+        <p class="text-[11px] text-[var(--pastel-muted)]">Update Website (Browser) &amp; Update Bookmark</p>
       </div>
       <div class="flex items-center gap-2">
         <button
@@ -331,6 +331,26 @@
           &times;
         </button>
       </div>
+    </div>
+    <div class="px-3 pt-2.5 pb-2 bg-[var(--pastel-bg)] border-b border-[var(--pastel-border)] grid grid-cols-2 gap-1.5">
+      <button
+        id="notifTab-all"
+        type="button"
+        onclick="selectNotifTab('all')"
+        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+      >
+        <span>Update Website</span>
+        <span id="notifTabAllBadge" class="hidden px-1.5 py-0.2 rounded-md bg-[var(--pastel-accent)] text-white text-[10px] font-extrabold"></span>
+      </button>
+      <button
+        id="notifTab-bookmark"
+        type="button"
+        onclick="selectNotifTab('bookmark')"
+        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+      >
+        <span>&#9733; Update Bookmark</span>
+        <span id="notifTabBookmarkBadge" class="hidden px-1.5 py-0.2 rounded-md bg-rose-500 text-white text-[10px] font-extrabold"></span>
+      </button>
     </div>
     <div id="notifPermissionBox" class="px-4 py-2.5 bg-[var(--pastel-bg)] border-b border-[var(--pastel-border)]"></div>
     <div id="notifPanelBody" class="max-h-80 overflow-y-auto p-3 space-y-2"></div>
@@ -428,6 +448,8 @@
       commenterName: "kertasbiru_commenter_name_v1",
       seenPostIds: "kertasbiru_seen_posts_v1",
       notifReadIds: "kertasbiru_notif_read_v1",
+      notifBookmarkReadIds: "kertasbiru_notif_bookmark_read_v1",
+      readChapters: "kertasbiru_read_chapters_v1",
       readNovels: "kertasbiru_read_novels_v1",
       readCountsCache: "kertasbiru_read_counts_v1"
     };
@@ -478,12 +500,16 @@
     let chapterSortDesc = false;
     let chapterSearchQuery = "";
     let localReadNovelIds = [];
+    let readChapterIds = [];
     let remoteReadCounts = {};
 
     let feedUpdates = [];
     let seenPostIds = [];
     let hasSeenPostBaseline = false;
     let notifReadIds = [];
+    let notifBookmarkReadIds = [];
+    let hasBookmarkNotifBaseline = false;
+    let activeNotifTab = "all";
     let notifPanelOpen = false;
     let swRegistration = null;
     let pendingDeepLink = null;
@@ -592,6 +618,14 @@
         notifReadIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.notifReadIds), []);
         if (!Array.isArray(notifReadIds)) notifReadIds = [];
 
+        const rawBmRead = localStorage.getItem(STORAGE_KEYS.notifBookmarkReadIds);
+        hasBookmarkNotifBaseline = rawBmRead !== null;
+        notifBookmarkReadIds = safeJsonParse(rawBmRead, []);
+        if (!Array.isArray(notifBookmarkReadIds)) notifBookmarkReadIds = [];
+
+        readChapterIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.readChapters), []);
+        if (!Array.isArray(readChapterIds)) readChapterIds = [];
+
         localReadNovelIds = safeJsonParse(localStorage.getItem(STORAGE_KEYS.readNovels), []);
         if (!Array.isArray(localReadNovelIds)) localReadNovelIds = [];
 
@@ -606,6 +640,9 @@
         seenPostIds = [];
         hasSeenPostBaseline = false;
         notifReadIds = [];
+        notifBookmarkReadIds = [];
+        hasBookmarkNotifBaseline = false;
+        readChapterIds = [];
         localReadNovelIds = [];
         remoteReadCounts = {};
       }
@@ -907,6 +944,32 @@
       } catch (_err) {}
     }
 
+    function markChapterAsRead(chapterId) {
+      if (!chapterId) return;
+      if (!readChapterIds.includes(chapterId)) {
+        readChapterIds.push(chapterId);
+        try {
+          localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify(readChapterIds.slice(-1500)));
+        } catch (_err) {}
+      }
+      let notifChanged = false;
+      if (!notifReadIds.includes(chapterId)) {
+        notifReadIds.push(chapterId);
+        notifChanged = true;
+      }
+      if (!notifBookmarkReadIds.includes(chapterId)) {
+        notifBookmarkReadIds.push(chapterId);
+        notifChanged = true;
+      }
+      if (notifChanged) {
+        saveNotificationStorage();
+        updateNotifBadge();
+        if (notifPanelOpen) {
+          renderNotifPanel();
+        }
+      }
+    }
+
     function openChapterReader(novelId, chapterId) {
       if (unlockingChapterId && unlockingChapterId !== chapterId) {
         if (unlockTimer) {
@@ -924,6 +987,7 @@
       const targetChapter = chapters.find((c) => c.id === chapterId) || chapters[0];
       if (targetChapter && !isChapterLocked(targetChapter)) {
         trackChapterRead(novelId);
+        markChapterAsRead(targetChapter.id);
       }
 
       renderView();
@@ -964,6 +1028,7 @@
           if (activeNovelId) {
             trackChapterRead(activeNovelId);
           }
+          markChapterAsRead(chapterId);
           renderView();
         } else {
           renderView();
@@ -989,10 +1054,24 @@
         bookmarks.splice(idx, 1);
       } else {
         bookmarks.push(novelId);
+        // Tandai bab yang sudah terbit sebelum user bookmark agar tidak memicu notif lama
+        allChapters
+          .filter((ch) => ch.novelId === novelId)
+          .forEach((ch) => {
+            if (!notifBookmarkReadIds.includes(ch.id)) {
+              notifBookmarkReadIds.push(ch.id);
+            }
+          });
+        hasBookmarkNotifBaseline = true;
+        saveNotificationStorage();
       }
       try {
         localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarks));
       } catch (_err) {}
+      updateNotifBadge();
+      if (notifPanelOpen) {
+        renderNotifPanel();
+      }
       renderView();
       if (sideMenuOpen && activeSideTab === "bookmark") {
         renderSidePanelContent();
@@ -1064,22 +1143,31 @@
         .map(({ ch, num }) => {
           const locked = isChapterLocked(ch);
           const wasLockedNowOpen = ch.isLocked && !locked;
+          const isRead = !locked && readChapterIds.includes(ch.id);
           return `
             <button
               type="button"
               onclick="openChapterReader('${escapeHtml(novelId)}', '${escapeHtml(ch.id)}')"
-              class="w-full px-3 py-2 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              class="w-full px-3 py-2 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                isRead ? "bg-emerald-500/[0.04]" : ""
+              }"
             >
               <div class="min-w-0 flex items-center gap-2">
                 <span class="text-[11px] font-extrabold text-[var(--pastel-muted)] w-8 shrink-0">#${num}</span>
-                ${locked ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true" class="text-xs shrink-0">&#128275;</span>` : ""}
-                <span class="text-xs sm:text-sm font-semibold truncate">${escapeHtml(ch.title)}</span>
+                ${locked ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>` : wasLockedNowOpen ? `<span aria-hidden="true" class="text-xs shrink-0">&#128275;</span>` : !isRead ? `<span aria-hidden="true" class="w-2 h-2 rounded-full bg-[var(--pastel-accent)] shrink-0"></span>` : ""}
+                <span class="text-xs sm:text-sm truncate ${
+                  isRead ? "font-medium text-[var(--pastel-muted)]" : "font-bold text-[var(--pastel-text)]"
+                }">${escapeHtml(ch.title)}</span>
               </div>
-              ${
-                locked
-                  ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-bold shrink-0">Terkunci</span>`
-                  : `<span class="text-[11px] font-bold text-[var(--pastel-accent)] shrink-0">Baca &rarr;</span>`
-              }
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${
+                  locked
+                    ? `<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-bold">Terkunci</span>`
+                    : isRead
+                    ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">&#10003; Sudah dibaca</span>`
+                    : `<span class="px-2 py-0.5 rounded-md bg-[var(--pastel-accent)]/12 text-[var(--pastel-accent)] border border-[var(--pastel-accent)]/30 text-[10px] font-bold">Belum dibaca</span>`
+                }
+              </div>
             </button>
           `;
         })
@@ -2036,7 +2124,9 @@
         <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 mb-5">
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-base font-extrabold">Daftar Isi (${chapters.length} Bab)</h2>
-            <span class="text-[11px] font-bold text-[var(--pastel-muted)]">Gulir &darr;</span>
+            <span class="text-[11px] font-bold text-[var(--pastel-muted)]">
+              ${chapters.filter((ch) => !isChapterLocked(ch) && readChapterIds.includes(ch.id)).length}/${chapters.length} dibaca &bull; Gulir &darr;
+            </span>
           </div>
           ${
             chapters.length
@@ -3012,25 +3102,99 @@
 
     function saveNotificationStorage() {
       try {
-        localStorage.setItem(STORAGE_KEYS.seenPostIds, JSON.stringify(seenPostIds.slice(-300)));
-        localStorage.setItem(STORAGE_KEYS.notifReadIds, JSON.stringify(notifReadIds.slice(-300)));
+        localStorage.setItem(STORAGE_KEYS.seenPostIds, JSON.stringify(seenPostIds.slice(-400)));
+        localStorage.setItem(STORAGE_KEYS.notifReadIds, JSON.stringify(notifReadIds.slice(-400)));
+        localStorage.setItem(STORAGE_KEYS.notifBookmarkReadIds, JSON.stringify(notifBookmarkReadIds.slice(-400)));
       } catch (_err) {}
     }
 
-    function getUnreadUpdateCount() {
+    function getBookmarkChapterUpdates() {
+      if (!bookmarks.length) return [];
+      return allChapters
+        .filter((ch) => bookmarks.includes(ch.novelId))
+        .sort((a, b) => (b.publishedMs || 0) - (a.publishedMs || 0))
+        .slice(0, 20)
+        .map((ch) => {
+          const item = {
+            id: ch.id,
+            type: "chapter",
+            title: ch.title,
+            novelId: ch.novelId,
+            novelTitle: ch.novelTitle || "",
+            chapterId: ch.id,
+            cover: ch.cover || "",
+            publishedMs: ch.publishedMs || 0,
+            isBookmarkUpdate: true
+          };
+          const idx = hashStringCode(item.id || item.title);
+          const headlines = [
+            `Update Bookmark: ${item.novelTitle || "Novel Tersimpan"}`,
+            `Bab Baru di Bookmark! ${item.novelTitle || "Novel Kamu"}`,
+            `Lanjutan Novel Bookmark! ${item.novelTitle || "KertasBiru"}`
+          ];
+          return {
+            ...item,
+            ctrHeadline: headlines[idx % headlines.length],
+            ctrBody: `${item.title} baru terbit di novel yang kamu bookmark. Klik untuk langsung membaca!`
+          };
+        });
+    }
+
+    function getWebsiteUnreadCount() {
       return feedUpdates.slice(0, 12).filter((u) => !notifReadIds.includes(u.id)).length;
+    }
+
+    function getBookmarkUnreadCount() {
+      return getBookmarkChapterUpdates().filter((u) => !notifBookmarkReadIds.includes(u.id)).length;
+    }
+
+    function getUnreadUpdateCount() {
+      const seenUnreadIds = new Set();
+      feedUpdates
+        .slice(0, 12)
+        .filter((u) => !notifReadIds.includes(u.id))
+        .forEach((u) => seenUnreadIds.add(u.id));
+      getBookmarkChapterUpdates()
+        .filter((u) => !notifBookmarkReadIds.includes(u.id))
+        .forEach((u) => seenUnreadIds.add(u.id));
+      return seenUnreadIds.size;
     }
 
     function updateNotifBadge() {
       const badge = document.getElementById("notifBadge");
-      if (!badge) return;
       const unread = getUnreadUpdateCount();
-      if (unread > 0) {
-        badge.textContent = unread > 9 ? "9+" : String(unread);
-        badge.classList.remove("hidden");
-      } else {
-        badge.textContent = "";
-        badge.classList.add("hidden");
+      if (badge) {
+        if (unread > 0) {
+          badge.textContent = unread > 9 ? "9+" : String(unread);
+          badge.classList.remove("hidden");
+        } else {
+          badge.textContent = "";
+          badge.classList.add("hidden");
+        }
+      }
+
+      const tabAllBadge = document.getElementById("notifTabAllBadge");
+      const allUnread = getWebsiteUnreadCount();
+      if (tabAllBadge) {
+        if (allUnread > 0) {
+          tabAllBadge.textContent = allUnread > 9 ? "9+" : String(allUnread);
+          tabAllBadge.classList.remove("hidden");
+        } else {
+          tabAllBadge.textContent = "";
+          tabAllBadge.classList.add("hidden");
+        }
+      }
+
+      const tabBmBadge = document.getElementById("notifTabBookmarkBadge");
+      const bmUnread = getBookmarkUnreadCount();
+      if (tabBmBadge) {
+        if (bmUnread > 0) {
+          tabBmBadge.textContent = bmUnread > 9 ? "9+" : String(bmUnread);
+          tabBmBadge.classList.remove("hidden");
+        } else {
+          tabBmBadge.textContent = "";
+          tabBmBadge.classList.add("hidden");
+        }
       }
     }
 
@@ -3040,6 +3204,8 @@
         return;
       }
 
+      const bmChapters = getBookmarkChapterUpdates();
+
       if (!hasSeenPostBaseline) {
         seenPostIds = updates.map((u) => u.id);
         hasSeenPostBaseline = true;
@@ -3047,9 +3213,23 @@
         updates.slice(3).forEach((u) => {
           if (!notifReadIds.includes(u.id)) notifReadIds.push(u.id);
         });
+        if (!hasBookmarkNotifBaseline) {
+          bmChapters.forEach((u) => {
+            if (!notifBookmarkReadIds.includes(u.id)) notifBookmarkReadIds.push(u.id);
+          });
+          hasBookmarkNotifBaseline = true;
+        }
         saveNotificationStorage();
         updateNotifBadge();
         return;
+      }
+
+      if (!hasBookmarkNotifBaseline) {
+        bmChapters.forEach((u) => {
+          if (!notifBookmarkReadIds.includes(u.id)) notifBookmarkReadIds.push(u.id);
+        });
+        hasBookmarkNotifBaseline = true;
+        saveNotificationStorage();
       }
 
       const newlyAdded = updates.filter((u) => !seenPostIds.includes(u.id));
@@ -3059,9 +3239,26 @@
         });
         saveNotificationStorage();
 
+        const newlyAddedBookmarkChapters = newlyAdded.filter(
+          (u) => u.type === "chapter" && bookmarks.includes(u.novelId)
+        );
+        const newlyAddedWebsiteItems = newlyAdded;
+
         if (!kbShieldLocked && !isDevToolsBlankActive) {
-          showUpdateToast(newlyAdded[0]);
-          newlyAdded.slice(0, 3).forEach((item) => {
+          // Toast terpisah: prioritaskan notifikasi khusus bab bookmark bila ada, atau update website umum
+          if (newlyAddedBookmarkChapters.length > 0) {
+            const bmItem =
+              bmChapters.find((b) => b.id === newlyAddedBookmarkChapters[0].id) || {
+                ...newlyAddedBookmarkChapters[0],
+                isBookmarkUpdate: true
+              };
+            showUpdateToast(bmItem, { isBookmark: true });
+          } else {
+            showUpdateToast(newlyAddedWebsiteItems[0], { isBookmark: false });
+          }
+
+          // Notifikasi Browser: khusus untuk semua pembaharuan bab/series baru di website
+          newlyAddedWebsiteItems.slice(0, 3).forEach((item) => {
             triggerNativeUpdateNotification(item);
           });
         }
@@ -3114,7 +3311,7 @@
     async function triggerNativeUpdateNotification(item, isWelcomeSample) {
       if (!item || typeof Notification === "undefined" || Notification.permission !== "granted") return;
 
-      const title = isWelcomeSample ? `Notifikasi Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
+      const title = isWelcomeSample ? `Notifikasi Website Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
       const options = {
         body: item.ctrBody,
         tag: `kb_update_${item.id}`,
@@ -3154,13 +3351,22 @@
       } catch (_err) {}
     }
 
-    function showUpdateToast(item) {
+    function showUpdateToast(item, options) {
       if (!item || kbShieldLocked || isDevToolsBlankActive) return;
       const toast = document.getElementById("updateToast");
       const body = document.getElementById("updateToastBody");
       if (!toast || !body) return;
 
-      const badgeLabel = item.type === "chapter" ? "BAB BARU" : "BUKU BARU";
+      const isBookmark = Boolean((options && options.isBookmark) || item.isBookmarkUpdate);
+      const badgeLabel = isBookmark
+        ? "★ UPDATE BOOKMARK"
+        : item.type === "chapter"
+        ? "BAB BARU"
+        : "BUKU BARU";
+      const badgeClass = isBookmark
+        ? "bg-rose-500 text-white"
+        : "bg-[var(--pastel-accent)] text-white";
+
       body.innerHTML = `
         <div class="flex items-start gap-3">
           ${
@@ -3170,7 +3376,7 @@
           }
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-2 mb-0.5">
-              <span class="px-2 py-0.5 rounded-md bg-[var(--pastel-accent)] text-white text-[10px] font-extrabold tracking-wider">${badgeLabel}</span>
+              <span class="px-2 py-0.5 rounded-md ${badgeClass} text-[10px] font-extrabold tracking-wider">${badgeLabel}</span>
               <button
                 type="button"
                 onclick="closeUpdateToast()"
@@ -3207,6 +3413,11 @@
       }
     }
 
+    function selectNotifTab(tab) {
+      activeNotifTab = tab === "bookmark" ? "bookmark" : "all";
+      renderNotifPanel();
+    }
+
     function toggleNotifPanel(forceState) {
       const panel = document.getElementById("notifPanel");
       const backdrop = document.getElementById("notifBackdrop");
@@ -3225,20 +3436,48 @@
     }
 
     function markAllNotifRead() {
-      feedUpdates.forEach((u) => {
-        if (!notifReadIds.includes(u.id)) notifReadIds.push(u.id);
-      });
+      if (activeNotifTab === "bookmark") {
+        getBookmarkChapterUpdates().forEach((u) => {
+          if (!notifBookmarkReadIds.includes(u.id)) notifBookmarkReadIds.push(u.id);
+        });
+      } else {
+        feedUpdates.forEach((u) => {
+          if (!notifReadIds.includes(u.id)) notifReadIds.push(u.id);
+        });
+      }
       saveNotificationStorage();
       updateNotifBadge();
       renderNotifPanel();
     }
 
     function openNotifItem(updateId) {
-      const item = feedUpdates.find((u) => u.id === updateId);
+      let item = feedUpdates.find((u) => u.id === updateId);
+      if (!item) {
+        item = getBookmarkChapterUpdates().find((u) => u.id === updateId);
+      }
+      if (!item) {
+        const ch = allChapters.find((c) => c.id === updateId);
+        if (ch) {
+          item = {
+            id: ch.id,
+            type: "chapter",
+            novelId: ch.novelId,
+            chapterId: ch.id
+          };
+        }
+      }
       if (!item) return;
 
+      let changed = false;
       if (!notifReadIds.includes(item.id)) {
         notifReadIds.push(item.id);
+        changed = true;
+      }
+      if (!notifBookmarkReadIds.includes(item.id)) {
+        notifBookmarkReadIds.push(item.id);
+        changed = true;
+      }
+      if (changed) {
         saveNotificationStorage();
         updateNotifBadge();
       }
@@ -3254,14 +3493,79 @@
     function renderNotifPanel() {
       const permBox = document.getElementById("notifPermissionBox");
       const body = document.getElementById("notifPanelBody");
+      const tabAll = document.getElementById("notifTab-all");
+      const tabBm = document.getElementById("notifTab-bookmark");
       if (!permBox || !body) return;
 
+      if (tabAll && tabBm) {
+        const activeClass = "bg-[var(--pastel-card)] text-[var(--pastel-accent)] border-[var(--pastel-accent)]/50 shadow-sm";
+        const idleClass = "bg-transparent text-[var(--pastel-muted)] border-[var(--pastel-border)] hover:text-[var(--pastel-text)]";
+        tabAll.className = `px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+          activeNotifTab === "all" ? activeClass : idleClass
+        }`;
+        tabBm.className = `px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+          activeNotifTab === "bookmark" ? activeClass : idleClass
+        }`;
+      }
+
+      updateNotifBadge();
+
+      if (activeNotifTab === "bookmark") {
+        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Khusus menampilkan pembaruan bab terbaru dari novel yang kamu simpan di <strong class="text-[var(--pastel-text)]">Bookmark</strong>.</div>`;
+
+        if (!bookmarks.length) {
+          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Kamu belum menyimpan novel di Bookmark. Tekan tombol <strong>Simpan Bookmark</strong> di halaman novel untuk memantau update babnya di sini.</div>`;
+          return;
+        }
+
+        const bmItems = getBookmarkChapterUpdates();
+        if (!bmItems.length) {
+          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Belum ada update bab untuk novel bookmark kamu.</div>`;
+          return;
+        }
+
+        body.innerHTML = bmItems
+          .map((item) => {
+            const isUnread = !notifBookmarkReadIds.includes(item.id);
+            return `
+              <button
+                type="button"
+                onclick="openNotifItem('${escapeHtml(item.id)}')"
+                class="w-full text-left p-2.5 rounded-xl border transition-colors flex items-start gap-2.5 cursor-pointer ${
+                  isUnread
+                    ? "bg-rose-500/[0.06] border-rose-500/40"
+                    : "bg-[var(--pastel-bg)] border-[var(--pastel-border)] hover:border-[var(--pastel-accent)]"
+                }"
+              >
+                ${
+                  item.cover
+                    ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+                    : `<div class="w-10 h-14 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-[10px] font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
+                }
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-1.5 mb-0.5">
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[9px] font-extrabold text-rose-600 dark:text-rose-400">
+                      &#9733; BAB BOOKMARK
+                    </span>
+                    <span class="text-[10px] text-[var(--pastel-muted)]">${escapeHtml(formatRelativeTime(item.publishedMs))}</span>
+                  </div>
+                  <div class="text-xs font-extrabold line-clamp-1">${escapeHtml(item.novelTitle || item.ctrHeadline)}</div>
+                  <div class="text-[11px] text-[var(--pastel-muted)] line-clamp-2 leading-snug">${escapeHtml(item.title)}</div>
+                </div>
+                ${isUnread ? `<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1"></span>` : ""}
+              </button>
+            `;
+          })
+          .join("");
+        return;
+      }
+
       if (typeof Notification === "undefined") {
-        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi update ditampilkan langsung di panel ini saat website dibuka.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi browser tidak tersedia di perangkat ini. Update Series &amp; Bab website tetap tampil di bawah.</div>`;
       } else if (Notification.permission === "granted") {
-        permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi Browser Aktif &mdash; Kamu akan mendapat info tiap ada Series/Chapter baru.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi Browser Aktif &mdash; Info otomatis tiap ada Series atau Bab baru di website.</div>`;
       } else if (Notification.permission === "denied") {
-        permBox.innerHTML = `<div class="text-[11px] text-amber-600 dark:text-amber-400">Izin notifikasi diblokir browser. Aktifkan lewat ikon gembok di address bar jika ingin pop-up browser.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] text-amber-600 dark:text-amber-400">Izin notifikasi browser diblokir. Aktifkan lewat ikon gembok di address bar jika ingin pop-up browser untuk update website.</div>`;
       } else {
         permBox.innerHTML = `
           <button
@@ -3269,14 +3573,14 @@
             onclick="requestBrowserNotificationPermission()"
             class="w-full py-2 px-3 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold cursor-pointer"
           >
-            Aktifkan Notifikasi Browser
+            Aktifkan Notifikasi Browser (Update Website)
           </button>
         `;
       }
 
       const items = feedUpdates.slice(0, 12);
       if (!items.length) {
-        body.innerHTML = `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Belum ada update Series atau Chapter.</div>`;
+        body.innerHTML = `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Belum ada update Series atau Chapter di website.</div>`;
         return;
       }
 
