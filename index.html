@@ -294,18 +294,18 @@
     <div
       id="randomNovelCard"
       onclick="if (randomPopupNovelId) openRecommendedNovelDetail(randomPopupNovelId);"
-      class="relative w-full max-w-sm translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl cursor-pointer group"
+      class="relative w-full max-w-[300px] sm:max-w-[320px] translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-4 shadow-2xl cursor-pointer group"
     >
       <button
         type="button"
         onclick="event.stopPropagation(); closeRandomNovelModal();"
         aria-label="Tutup Rekomendasi"
-        class="absolute top-3.5 right-3.5 z-10 w-8 h-8 rounded-full bg-[var(--pastel-soft)]/80 hover:bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center cursor-pointer"
+        class="absolute top-3 right-3 z-10 w-6 h-6 rounded-full bg-[var(--pastel-soft)]/80 hover:bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold flex items-center justify-center cursor-pointer"
       >
         &times;
       </button>
-      <div class="text-center mb-3 pr-6 pl-6">
-        <span class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-accent)]">
+      <div class="text-center mb-2.5 px-6">
+        <span class="text-[10px] font-bold uppercase tracking-widest text-[var(--pastel-accent)]">
           Rekomendasi Novel
         </span>
       </div>
@@ -2626,26 +2626,28 @@
             }
           </div>
           <div>
-            <div class="flex flex-wrap items-center gap-2 mb-2">
-              ${renderStatusBadge(novel.status)}
-              ${(novel.genres || [])
-                .map(
-                  (g) =>
-                    `<button
-                      type="button"
-                      onclick="openGenreView('${escapeHtml(g)}')"
-                      class="px-2.5 py-0.5 rounded-lg bg-[var(--pastel-soft)] hover:border-[var(--pastel-accent)] border border-[var(--pastel-border)] text-[11px] font-bold cursor-pointer"
-                    >${escapeHtml(g)}</button>`
-                )
-                .join("")}
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
+                ${renderStatusBadge(novel.status)}
+                ${(novel.genres || [])
+                  .map(
+                    (g) =>
+                      `<button
+                        type="button"
+                        onclick="openGenreView('${escapeHtml(g)}')"
+                        class="px-2.5 py-0.5 rounded-lg bg-[var(--pastel-soft)] hover:border-[var(--pastel-accent)] border border-[var(--pastel-border)] text-[11px] font-bold cursor-pointer"
+                      >${escapeHtml(g)}</button>`
+                  )
+                  .join("")}
+              </div>
+              <span class="text-xs font-bold text-[var(--pastel-muted)] whitespace-nowrap shrink-0 pt-0.5">
+                ${getNovelReaderCount(novel.id)} pembaca
+              </span>
             </div>
             <h1 class="text-xl sm:text-2xl font-extrabold mb-1">${escapeHtml(novel.title)}</h1>
-            <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2">
+            <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-3">
               Penulis: ${escapeHtml(novel.author || "Anonim")}
             </p>
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-bold text-[var(--pastel-muted)] mb-3">
-              <span>${getNovelReaderCount(novel.id)} pembaca telah membaca bab novel ini</span>
-            </div>
 
             <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4">
               <div class="text-[11px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-1">
@@ -3622,28 +3624,33 @@
       const primaryGenre = (randomNovel.genres && randomNovel.genres[0]) || "Novel";
       body.innerHTML = `
         <div class="text-center">
-          <div class="mx-auto w-28 sm:w-32 aspect-[2/3] rounded-2xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shadow-md mb-3.5">
+          <div class="mx-auto w-20 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shadow-md mb-2.5">
             ${
               randomNovel.cover
                 ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" class="w-full h-full object-cover object-top block" />`
                 : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-[11px] font-bold text-[var(--pastel-muted)]">${escapeHtml(randomNovel.title)}</div>`
             }
           </div>
-          <div class="flex flex-wrap items-center justify-center gap-1.5 mb-2">
+          <div class="flex flex-wrap items-center justify-center gap-1.5 mb-1.5">
             ${renderStatusBadge(randomNovel.status)}
             <span class="px-2 py-0.5 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[10px] font-bold">
               ${escapeHtml(primaryGenre)}
             </span>
           </div>
-          <h3 class="text-base sm:text-lg font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)] mb-1">
+          <h3 class="text-sm sm:text-base font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)] mb-0.5">
             ${escapeHtml(randomNovel.title)}
           </h3>
-          <p class="text-xs text-[var(--pastel-muted)] truncate mb-2.5">
+          <p class="text-[11px] text-[var(--pastel-muted)] truncate">
             Penulis: ${escapeHtml(randomNovel.author || "Anonim")}
           </p>
-          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed line-clamp-3">
-            ${escapeHtml(randomNovel.synopsis || "Sinopsis belum tersedia.")}
-          </p>
+          <div class="mt-2.5 p-2.5 rounded-xl bg-[var(--pastel-bg)]/85 border border-[var(--pastel-border)] text-left">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-0.5">
+              Deskripsi
+            </div>
+            <p class="text-[11px] sm:text-xs text-[var(--pastel-muted)] leading-relaxed line-clamp-3">
+              ${escapeHtml(randomNovel.synopsis || "Sinopsis belum tersedia.")}
+            </p>
+          </div>
         </div>
       `;
 
