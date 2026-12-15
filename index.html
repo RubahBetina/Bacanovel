@@ -2650,12 +2650,12 @@
             </p>
 
             <div class="p-3.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4">
-              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-1">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-[var(--pastel-accent)] mb-1.5">
                 Sinopsis
               </div>
-              <p class="text-xs sm:text-sm leading-relaxed">
-                ${escapeHtml(novel.synopsis || "Sinopsis belum tersedia.")}
-              </p>
+              <div class="max-h-48 sm:max-h-56 overflow-y-auto pr-1.5">
+                <p class="text-xs sm:text-sm leading-relaxed whitespace-pre-line">${escapeHtml(novel.synopsis || "Sinopsis belum tersedia.")}</p>
+              </div>
             </div>
 
             <div class="flex flex-wrap gap-2">
@@ -3318,19 +3318,19 @@
 
       // 2. Jika tidak berada di baris terpisah, cari pola "Penulis : <nama>" secara dinamis
       const combinedText =
-        remainingLines.join(" ").replace(/\s+/g, " ").trim() ||
-        String(plainText || "").replace(/\s+/g, " ").trim();
+        remainingLines.join("\n").trim() ||
+        String(plainText || "").replace(/\r/g, "").trim();
 
       let synopsisText = combinedText;
 
       if (!author) {
         // Ambil nama setelah "Penulis :" sampai tanda baca/batas kalimat atau kata penghubung umum
         const dynamicMatch = combinedText.match(
-          /(?:^|\s)(?:penulis|author)\s*:\s*([A-Za-zÀ-ÖØ-öø-ÿ0-9._'-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ0-9._'-]+){0,4})(?=\s+(?:apa|siapa|bagaimana|mengapa|kapan|dimana|di|ke|dari|yang|ketika|saat|dan|atau|namun|tetapi|sinopsis|genre|status|bab|chapter)\b|[.!?]|$)/i
+          /(?:^|\s)(?:penulis|author)\s*:\s*([A-Za-zÀ-ÖØ-öø-ÿ0-9._'-]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ0-9._'-]+){0,4})(?=\s+(?:apa|siapa|bagaimana|mengapa|kapan|dimana|di|ke|dari|yang|ketika|saat|dan|atau|namun|tetapi|sinopsis|genre|status|bab|chapter)\b|[.!?\n]|$)/i
         );
         if (dynamicMatch && dynamicMatch[1]) {
           author = cleanExtractedAuthorName(dynamicMatch[1]);
-          synopsisText = combinedText.replace(dynamicMatch[0], " ").trim();
+          synopsisText = combinedText.replace(dynamicMatch[0], "\n").trim();
         }
       }
 
@@ -3351,13 +3351,14 @@
       }
 
       synopsisText = synopsisText
-        .replace(/^(?:penulis|author)\s*:\s*[^\n]+(?:\s+|$)/i, "")
+        .replace(/^(?:penulis|author)\s*:\s*[^\n]+(?:\n+|\s+|$)/i, "")
         .replace(/^sinopsis\s*:\s*/i, "")
+        .replace(/\n{3,}/g, "\n\n")
         .trim();
 
       return {
         author,
-        synopsis: synopsisText.slice(0, 260) || "Sinopsis belum tersedia."
+        synopsis: synopsisText || "Sinopsis belum tersedia."
       };
     }
 
