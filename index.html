@@ -289,22 +289,25 @@
   <!-- Modal Pop-Up Rekomendasi Novel Random (Saat Pertama Kali Website Dibuka) -->
   <div
     id="randomNovelModal"
-    onclick="if (event.target === this) closeRandomNovelModal();"
     class="hidden fixed inset-0 bg-slate-950/45 backdrop-blur-[2px] z-50 items-center justify-center p-4"
   >
-    <div class="relative w-full max-w-md translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl">
-      <div class="flex items-center justify-between gap-2 mb-3">
+    <div
+      id="randomNovelCard"
+      onclick="if (randomPopupNovelId) openRecommendedNovelDetail(randomPopupNovelId);"
+      class="relative w-full max-w-sm translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl cursor-pointer group"
+    >
+      <button
+        type="button"
+        onclick="event.stopPropagation(); closeRandomNovelModal();"
+        aria-label="Tutup Rekomendasi"
+        class="absolute top-3.5 right-3.5 z-10 w-8 h-8 rounded-full bg-[var(--pastel-soft)]/80 hover:bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center cursor-pointer"
+      >
+        &times;
+      </button>
+      <div class="text-center mb-3 pr-6 pl-6">
         <span class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-accent)]">
-          Rekomendasi Novel Pilihan
+          Rekomendasi Novel
         </span>
-        <button
-          type="button"
-          onclick="closeRandomNovelModal()"
-          aria-label="Tutup Rekomendasi"
-          class="w-8 h-8 rounded-full bg-[var(--pastel-soft)]/80 border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center cursor-pointer"
-        >
-          &times;
-        </button>
       </div>
       <div id="randomNovelModalBody"></div>
     </div>
@@ -574,6 +577,14 @@
     let authSubmitting = false;
     let authErrorMessage = "";
     let authShowPassword = false;
+    let authFormDraft = {
+      loginIdentifier: "",
+      loginPassword: "",
+      regEmail: "",
+      regUsername: "",
+      regPassword: ""
+    };
+    let randomPopupNovelId = "";
 
     function safeJsonParse(raw, fallback) {
       try {
@@ -763,6 +774,53 @@
       }
     }
 
+    function resetAuthFormDraft() {
+      authFormDraft = {
+        loginIdentifier: "",
+        loginPassword: "",
+        regEmail: "",
+        regUsername: "",
+        regPassword: ""
+      };
+    }
+
+    function captureAuthFormDraft() {
+      const loginIdEl = document.getElementById("authLoginIdentifier");
+      const loginPwEl = document.getElementById("authLoginPassword");
+      const regEmailEl = document.getElementById("authRegEmail");
+      const regUserEl = document.getElementById("authRegUsername");
+      const regPwEl = document.getElementById("authRegPassword");
+      if (loginIdEl) authFormDraft.loginIdentifier = loginIdEl.value || "";
+      if (loginPwEl) authFormDraft.loginPassword = loginPwEl.value || "";
+      if (regEmailEl) authFormDraft.regEmail = regEmailEl.value || "";
+      if (regUserEl) authFormDraft.regUsername = regUserEl.value || "";
+      if (regPwEl) authFormDraft.regPassword = regPwEl.value || "";
+    }
+
+    function getEyeIconSvg(visible) {
+      if (visible) {
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+    }
+
+    function toggleAuthPasswordVisibility(inputId, btnEl) {
+      authShowPassword = !authShowPassword;
+      const inputEl = document.getElementById(inputId);
+      if (inputEl) {
+        const val = inputEl.value;
+        inputEl.type = authShowPassword ? "text" : "password";
+        if (inputId === "authRegPassword") authFormDraft.regPassword = val;
+        if (inputId === "authLoginPassword") authFormDraft.loginPassword = val;
+      }
+      if (btnEl) {
+        btnEl.innerHTML = getEyeIconSvg(authShowPassword);
+        const label = authShowPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
+        btnEl.setAttribute("aria-label", label);
+        btnEl.setAttribute("title", label);
+      }
+    }
+
     function openAuthModal(tab) {
       const modal = document.getElementById("authModal");
       if (!modal) return;
@@ -771,6 +829,7 @@
       }
       authErrorMessage = "";
       authShowPassword = false;
+      resetAuthFormDraft();
       renderAuthModalBody();
       modal.classList.remove("hidden");
       modal.classList.add("flex");
@@ -784,6 +843,8 @@
       }
       authErrorMessage = "";
       authSubmitting = false;
+      authShowPassword = false;
+      resetAuthFormDraft();
     }
 
     function logoutAccount() {
@@ -798,6 +859,8 @@
       const titleEl = document.getElementById("authModalTitle");
       const subEl = document.getElementById("authModalSubtitle");
       if (!body) return;
+
+      captureAuthFormDraft();
 
       if (currentUser && currentUser.username) {
         if (titleEl) titleEl.textContent = "Akun Saya";
@@ -825,6 +888,7 @@
 
       const tabActive = "bg-[var(--pastel-card)] text-[var(--pastel-accent)] border-[var(--pastel-accent)]/50 shadow-sm";
       const tabIdle = "bg-transparent text-[var(--pastel-muted)] border-[var(--pastel-border)]";
+      const eyeLabel = authShowPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
 
       body.innerHTML = `
         <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4">
@@ -855,17 +919,25 @@
             ? `<form onsubmit="submitAuthRegister(event)" class="space-y-3">
                 <div>
                   <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Email</label>
-                  <input id="authRegEmail" type="email" required placeholder="nama@email.com" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                  <input id="authRegEmail" type="email" required value="${escapeHtml(authFormDraft.regEmail)}" placeholder="nama@email.com" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Username</label>
-                  <input id="authRegUsername" type="text" required minlength="3" maxlength="24" placeholder="Contoh: pembaca_seru" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                  <input id="authRegUsername" type="text" required minlength="3" maxlength="24" value="${escapeHtml(authFormDraft.regUsername)}" placeholder="Contoh: pembaca_seru" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Kata Sandi (min. 6 karakter)</label>
                   <div class="relative">
-                    <input id="authRegPassword" type="${authShowPassword ? "text" : "password"}" required minlength="6" placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-14 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
-                    <button type="button" onclick="authShowPassword = !authShowPassword; renderAuthModalBody();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--pastel-accent)] cursor-pointer">${authShowPassword ? "Tutup" : "Lihat"}</button>
+                    <input id="authRegPassword" type="${authShowPassword ? "text" : "password"}" required minlength="6" value="${escapeHtml(authFormDraft.regPassword)}" placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-11 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                    <button
+                      type="button"
+                      onclick="toggleAuthPasswordVisibility('authRegPassword', this)"
+                      aria-label="${eyeLabel}"
+                      title="${eyeLabel}"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[var(--pastel-muted)] hover:text-[var(--pastel-accent)] cursor-pointer"
+                    >
+                      ${getEyeIconSvg(authShowPassword)}
+                    </button>
                   </div>
                 </div>
                 <button
@@ -879,13 +951,21 @@
             : `<form onsubmit="submitAuthLogin(event)" class="space-y-3">
                 <div>
                   <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Email atau Username</label>
-                  <input id="authLoginIdentifier" type="text" required placeholder="Masukkan email atau username" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                  <input id="authLoginIdentifier" type="text" required value="${escapeHtml(authFormDraft.loginIdentifier)}" placeholder="Masukkan email atau username" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Kata Sandi</label>
                   <div class="relative">
-                    <input id="authLoginPassword" type="${authShowPassword ? "text" : "password"}" required placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-14 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
-                    <button type="button" onclick="authShowPassword = !authShowPassword; renderAuthModalBody();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--pastel-accent)] cursor-pointer">${authShowPassword ? "Tutup" : "Lihat"}</button>
+                    <input id="authLoginPassword" type="${authShowPassword ? "text" : "password"}" required value="${escapeHtml(authFormDraft.loginPassword)}" placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-11 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                    <button
+                      type="button"
+                      onclick="toggleAuthPasswordVisibility('authLoginPassword', this)"
+                      aria-label="${eyeLabel}"
+                      title="${eyeLabel}"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[var(--pastel-muted)] hover:text-[var(--pastel-accent)] cursor-pointer"
+                    >
+                      ${getEyeIconSvg(authShowPassword)}
+                    </button>
                   </div>
                 </div>
                 <button
@@ -942,9 +1022,10 @@
     async function submitAuthRegister(event) {
       event.preventDefault();
       if (authSubmitting) return;
-      const email = String((document.getElementById("authRegEmail") || {}).value || "").trim().toLowerCase();
-      const username = String((document.getElementById("authRegUsername") || {}).value || "").trim();
-      const password = String((document.getElementById("authRegPassword") || {}).value || "");
+      captureAuthFormDraft();
+      const email = String(authFormDraft.regEmail || "").trim().toLowerCase();
+      const username = String(authFormDraft.regUsername || "").trim();
+      const password = String(authFormDraft.regPassword || "");
 
       authSubmitting = true;
       authErrorMessage = "";
@@ -972,8 +1053,9 @@
     async function submitAuthLogin(event) {
       event.preventDefault();
       if (authSubmitting) return;
-      const identifier = String((document.getElementById("authLoginIdentifier") || {}).value || "").trim();
-      const password = String((document.getElementById("authLoginPassword") || {}).value || "");
+      captureAuthFormDraft();
+      const identifier = String(authFormDraft.loginIdentifier || "").trim();
+      const password = String(authFormDraft.loginPassword || "");
 
       authSubmitting = true;
       authErrorMessage = "";
@@ -3536,43 +3618,33 @@
       const modal = document.getElementById("randomNovelModal");
       if (!body || !modal) return;
 
+      randomPopupNovelId = randomNovel.id;
       const primaryGenre = (randomNovel.genres && randomNovel.genres[0]) || "Novel";
       body.innerHTML = `
-        <button
-          type="button"
-          onclick="openRecommendedNovelDetail('${escapeHtml(randomNovel.id)}')"
-          class="w-full text-left group cursor-pointer block"
-        >
-          <div class="flex items-start gap-3.5 mb-3">
-            <div class="w-20 aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shrink-0">
-              ${
-                randomNovel.cover
-                  ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" class="w-full h-full object-cover object-top block" />`
-                  : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-[11px] font-bold text-[var(--pastel-muted)]">${escapeHtml(randomNovel.title)}</div>`
-              }
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
-                ${renderStatusBadge(randomNovel.status)}
-                <span class="px-2 py-0.5 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[10px] font-bold">
-                  ${escapeHtml(primaryGenre)}
-                </span>
-              </div>
-              <h3 class="text-base font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)] mb-0.5">
-                ${escapeHtml(randomNovel.title)}
-              </h3>
-              <p class="text-xs text-[var(--pastel-muted)] truncate">
-                Penulis: ${escapeHtml(randomNovel.author || "Anonim")}
-              </p>
-            </div>
+        <div class="text-center">
+          <div class="mx-auto w-28 sm:w-32 aspect-[2/3] rounded-2xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shadow-md mb-3.5">
+            ${
+              randomNovel.cover
+                ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" class="w-full h-full object-cover object-top block" />`
+                : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-[11px] font-bold text-[var(--pastel-muted)]">${escapeHtml(randomNovel.title)}</div>`
+            }
           </div>
-          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed line-clamp-3 mb-4">
+          <div class="flex flex-wrap items-center justify-center gap-1.5 mb-2">
+            ${renderStatusBadge(randomNovel.status)}
+            <span class="px-2 py-0.5 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[10px] font-bold">
+              ${escapeHtml(primaryGenre)}
+            </span>
+          </div>
+          <h3 class="text-base sm:text-lg font-extrabold leading-snug line-clamp-2 group-hover:text-[var(--pastel-accent)] mb-1">
+            ${escapeHtml(randomNovel.title)}
+          </h3>
+          <p class="text-xs text-[var(--pastel-muted)] truncate mb-2.5">
+            Penulis: ${escapeHtml(randomNovel.author || "Anonim")}
+          </p>
+          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed line-clamp-3">
             ${escapeHtml(randomNovel.synopsis || "Sinopsis belum tersedia.")}
           </p>
-          <div class="w-full py-2.5 px-4 rounded-xl bg-[var(--pastel-accent)] group-hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold text-center transition-colors">
-            Baca Deskripsi Novel &rarr;
-          </div>
-        </button>
+        </div>
       `;
 
       modal.classList.remove("hidden");
@@ -4076,7 +4148,10 @@
         : "bg-[var(--pastel-accent)] text-white";
 
       body.innerHTML = `
-        <div class="flex items-start gap-3">
+        <div
+          onclick="openNotifItem('${escapeHtml(item.id)}'); closeUpdateToast();"
+          class="flex items-start gap-3 cursor-pointer group"
+        >
           ${
             item.cover
               ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-12 h-16 rounded-xl object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
@@ -4087,22 +4162,15 @@
               <span class="px-2 py-0.5 rounded-md ${badgeClass} text-[10px] font-extrabold tracking-wider">${badgeLabel}</span>
               <button
                 type="button"
-                onclick="closeUpdateToast()"
+                onclick="event.stopPropagation(); closeUpdateToast();"
                 aria-label="Tutup Toast"
-                class="text-xs font-bold text-[var(--pastel-muted)] hover:text-[var(--pastel-text)] cursor-pointer"
+                class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-[var(--pastel-muted)] hover:text-[var(--pastel-text)] cursor-pointer"
               >
                 &times;
               </button>
             </div>
-            <div class="text-xs font-extrabold line-clamp-1 mb-0.5">${escapeHtml(item.ctrHeadline)}</div>
-            <p class="text-[11px] text-[var(--pastel-muted)] line-clamp-2 mb-2">${escapeHtml(item.ctrBody)}</p>
-            <button
-              type="button"
-              onclick="openNotifItem('${escapeHtml(item.id)}'); closeUpdateToast();"
-              class="px-3 py-1 rounded-lg bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-[11px] font-bold cursor-pointer"
-            >
-              Baca Sekarang &rarr;
-            </button>
+            <div class="text-xs font-extrabold line-clamp-1 group-hover:text-[var(--pastel-accent)] mb-0.5">${escapeHtml(item.ctrHeadline)}</div>
+            <p class="text-[11px] text-[var(--pastel-muted)] line-clamp-2">${escapeHtml(item.ctrBody)}</p>
           </div>
         </div>
       `;
