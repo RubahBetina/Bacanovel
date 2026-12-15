@@ -7,7 +7,7 @@
     "dev": "node server.js",
     "build": "node build.js",
     "start": "node server.js",
-    "lint": "node --check server.js && node --check build.js && node --check api/feed.js && node --check api/env.js && node --check api/go-ad.js && node --check api/rec.js && node --check sw.js && node --check ads.js"
+    "lint": "node --check server.js && node --check build.js && node --check api/_lib/contentGuard.js && node --check api/feed.js && node --check api/chapter.js && node --check api/auth.js && node --check api/env.js && node --check api/go-ad.js && node --check api/rec.js && node --check sw.js && node --check ads.js"
   },
   "dependencies": {
     "express": "^4.21.2"

@@ -80,6 +80,7 @@ Dengan cara ini, kamu cukup mengelola daftar link sponsor lewat **Google Sheets*
 const COMMENTS_SHEET_NAME = "Komentar";
 const ADS_SHEET_NAME = "Iklan";
 const READERS_SHEET_NAME = "Pembaca";
+const ACCOUNTS_SHEET_NAME = "Akun";
 // GANTI baris di bawah ini dengan alamat Blogger kamu (contoh: "https://novelsaya.blogspot.com")
 const BLOGGER_FEED_URL = "https://alamat-blog-kamu.blogspot.com";
 
@@ -113,7 +114,51 @@ function ensureSheets_() {
     readerSheet.appendRow(["novelId", "readerToken", "createdAt"]);
   }
 
-  return { commentSheet, adSheet, readerSheet };
+  let accountSheet = ss.getSheetByName(ACCOUNTS_SHEET_NAME);
+  if (!accountSheet) {
+    accountSheet = ss.insertSheet(ACCOUNTS_SHEET_NAME);
+    accountSheet.appendRow(["id", "email", "username", "passwordHash", "salt", "createdAt"]);
+    lockAccountsRows_(accountSheet);
+  }
+
+  return { commentSheet, adSheet, readerSheet, accountSheet };
+}
+
+function lockAccountsRows_(accountSheet) {
+  try {
+    const lastRow = Math.max(1, accountSheet.getLastRow());
+    const range = accountSheet.getRange(1, 1, lastRow, 6);
+    const protections = accountSheet.getProtections(SpreadsheetApp.ProtectionType.RANGE);
+    let mainProt = null;
+    for (let i = 0; i < protections.length; i++) {
+      if (protections[i].getDescription() === "KB_ACCOUNTS_LOCK") {
+        mainProt = protections[i];
+        break;
+      }
+    }
+    if (!mainProt) {
+      mainProt = range.protect().setDescription("KB_ACCOUNTS_LOCK");
+    } else {
+      mainProt.setRange(range);
+    }
+    // Warning-only mengunci semua baris dari perubahan tak sengaja (termasuk oleh pemilik sheet)
+    mainProt.setWarningOnly(true);
+    range.setBackground("#f8fafc");
+  } catch (_err) {}
+}
+
+function hashPassword_(password, salt) {
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    String(salt || "") + "::" + String(password || "") + "::KB_AUTH_V1",
+    Utilities.Charset.UTF_8
+  );
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const v = (bytes[i] < 0 ? bytes[i] + 256 : bytes[i]).toString(16);
+    hex += v.length === 1 ? "0" + v : v;
+  }
+  return hex;
 }
 
 function jsonResponse_(obj) {
@@ -278,7 +323,7 @@ function sanitizeSheetCell_(val, maxLen) {
 }
 
 function doPost(e) {
-  const { commentSheet, readerSheet } = ensureSheets_();
+  const { commentSheet, readerSheet, accountSheet } = ensureSheets_();
 
   let body = {};
   try {
@@ -288,6 +333,86 @@ function doPost(e) {
   }
 
   const action = String(body.action || "create").trim();
+
+  // Daftar akun pembaca baru (Email, Username, Kata Sandi) & kunci baris otomatis
+  if (action === "register") {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(8000);
+    try {
+      const email = String(body.email || "").trim().toLowerCase();
+      const username = String(body.username || "").trim();
+      const password = String(body.password || "");
+
+      if (!email || !username || password.length < 6) {
+        return jsonResponse_({ ok: false, error: "Data pendaftaran tidak lengkap." });
+      }
+
+      const rows = accountSheet.getDataRange().getValues();
+      const lowerUser = username.toLowerCase();
+      for (let i = 1; i < rows.length; i++) {
+        const rowEmail = String(rows[i][1] || "").trim().toLowerCase();
+        const rowUser = String(rows[i][2] || "").trim().toLowerCase();
+        if (rowEmail === email) {
+          return jsonResponse_({ ok: false, error: "Email sudah terdaftar. Silakan masuk." });
+        }
+        if (rowUser === lowerUser) {
+          return jsonResponse_({ ok: false, error: "Username sudah dipakai. Pilih username lain." });
+        }
+      }
+
+      const accId = "acc_" + Date.now().toString(36) + "_" + Utilities.getUuid().slice(0, 6);
+      const salt = Utilities.getUuid().replace(/-/g, "").slice(0, 16);
+      const passwordHash = hashPassword_(password, salt);
+      const createdAt = new Date().toISOString();
+
+      accountSheet.appendRow([
+        sanitizeSheetCell_(accId, 60),
+        sanitizeSheetCell_(email, 120),
+        sanitizeSheetCell_(username, 40),
+        passwordHash,
+        salt,
+        createdAt
+      ]);
+      lockAccountsRows_(accountSheet);
+
+      return jsonResponse_({
+        ok: true,
+        user: { id: accId, email, username }
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  // Masuk akun menggunakan Email atau Username + Kata Sandi
+  if (action === "login") {
+    const identifier = String(body.identifier || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!identifier || !password) {
+      return jsonResponse_({ ok: false, error: "Email/username dan kata sandi wajib diisi." });
+    }
+
+    const rows = accountSheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const rowId = String(rows[i][0] || "").trim();
+      const rowEmail = String(rows[i][1] || "").trim();
+      const rowUser = String(rows[i][2] || "").trim();
+      const rowHash = String(rows[i][3] || "").trim();
+      const rowSalt = String(rows[i][4] || "").trim();
+
+      if (rowEmail.toLowerCase() === identifier || rowUser.toLowerCase() === identifier) {
+        if (hashPassword_(password, rowSalt) === rowHash) {
+          return jsonResponse_({
+            ok: true,
+            user: { id: rowId, email: rowEmail, username: rowUser }
+          });
+        }
+        return jsonResponse_({ ok: false, error: "Kata sandi salah." });
+      }
+    }
+
+    return jsonResponse_({ ok: false, error: "Akun tidak ditemukan." });
+  }
 
   // Catat pembaca bab unik (1 orang = 1 hitungan per novel)
   if (action === "trackRead") {

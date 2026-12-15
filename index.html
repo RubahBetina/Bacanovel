@@ -81,6 +81,16 @@
     html.dark .translucent-modal-card {
       background-color: rgba(18, 30, 54, 0.8);
     }
+
+    @media print {
+      html,
+      body,
+      body * {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -116,10 +126,18 @@
         oninput="handleHeaderSearch(this.value)"
         placeholder="Cari..."
         aria-label="Cari novel"
-        class="w-20 sm:w-44 md:w-56 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
+        class="w-16 sm:w-44 md:w-56 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
       />
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="headerAuthBtn"
+          type="button"
+          onclick="openAuthModal('login')"
+          class="h-9 px-2.5 rounded-xl bg-[var(--pastel-accent)] text-white text-[11px] font-bold flex items-center justify-center max-w-[92px] truncate cursor-pointer"
+        >
+          Masuk
+        </button>
         <button
           id="notifBellBtn"
           type="button"
@@ -214,6 +232,8 @@
       </button>
     </div>
 
+    <div id="sideAccountBox" class="mb-3 p-3 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]"></div>
+
     <div class="grid grid-cols-1 gap-2 mb-4">
       <button
         id="sideBtn-genre"
@@ -298,6 +318,31 @@
     </div>
   </div>
 
+  <!-- Modal Daftar / Masuk Akun Pembaca -->
+  <div
+    id="authModal"
+    onclick="if (event.target === this) closeAuthModal();"
+    class="hidden fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[60] items-center justify-center p-4"
+  >
+    <div class="relative w-full max-w-md bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 id="authModalTitle" class="text-base font-extrabold">Akun Pembaca</h2>
+          <p id="authModalSubtitle" class="text-[11px] text-[var(--pastel-muted)]">Untuk membuka bab terkunci &amp; berkomentar</p>
+        </div>
+        <button
+          type="button"
+          onclick="closeAuthModal()"
+          aria-label="Tutup"
+          class="w-8 h-8 rounded-full bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-sm font-bold flex items-center justify-center cursor-pointer"
+        >
+          &times;
+        </button>
+      </div>
+      <div id="authModalBody"></div>
+    </div>
+  </div>
+
   <!-- Panel Dropdown Notifikasi Update Buku & Bab Baru -->
   <div
     id="notifBackdrop"
@@ -311,8 +356,8 @@
   >
     <div class="px-4 py-3 border-b border-[var(--pastel-border)] flex items-center justify-between gap-2">
       <div>
-        <h2 class="text-xs sm:text-sm font-extrabold">Notifikasi Update</h2>
-        <p class="text-[11px] text-[var(--pastel-muted)]">Update Website (Browser) &amp; Update Bookmark</p>
+        <h2 class="text-xs sm:text-sm font-extrabold">Notifikasi</h2>
+        <p class="text-[11px] text-[var(--pastel-muted)]">Kabar rilis &amp; kelanjutan cerita</p>
       </div>
       <div class="flex items-center gap-2">
         <button
@@ -339,7 +384,7 @@
         onclick="selectNotifTab('all')"
         class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
       >
-        <span>Update Website</span>
+        <span>Semua Rilis</span>
         <span id="notifTabAllBadge" class="hidden px-1.5 py-0.2 rounded-md bg-[var(--pastel-accent)] text-white text-[10px] font-extrabold"></span>
       </button>
       <button
@@ -348,7 +393,7 @@
         onclick="selectNotifTab('bookmark')"
         class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
       >
-        <span>&#9733; Update Bookmark</span>
+        <span>&#9733; Koleksiku</span>
         <span id="notifTabBookmarkBadge" class="hidden px-1.5 py-0.2 rounded-md bg-rose-500 text-white text-[10px] font-extrabold"></span>
       </button>
     </div>
@@ -451,7 +496,9 @@
       notifBookmarkReadIds: "kertasbiru_notif_bookmark_read_v1",
       readChapters: "kertasbiru_read_chapters_v1",
       readNovels: "kertasbiru_read_novels_v1",
-      readCountsCache: "kertasbiru_read_counts_v1"
+      readCountsCache: "kertasbiru_read_counts_v1",
+      authUser: "kertasbiru_auth_user_v1",
+      authToken: "kertasbiru_auth_token_v1"
     };
     const DEFAULT_GENRES = [
       "Romance",
@@ -522,6 +569,19 @@
     let kbProbeLoopTimer = null;
     let kbGateObserver = null;
     let kbInternetConfirmed = false;
+
+    let guardSessionToken = "";
+    const chapterSecureCache = new Map();
+    let chapterLoadingId = "";
+    let chapterErrorMessage = "";
+    let lastCanvasRenderWidth = 0;
+
+    let currentUser = null;
+    let authUserToken = "";
+    let authModalTab = "login";
+    let authSubmitting = false;
+    let authErrorMessage = "";
+    let authShowPassword = false;
 
     function safeJsonParse(raw, fallback) {
       try {
@@ -631,6 +691,16 @@
 
         remoteReadCounts = safeJsonParse(localStorage.getItem(STORAGE_KEYS.readCountsCache), {});
         if (!remoteReadCounts || typeof remoteReadCounts !== "object") remoteReadCounts = {};
+
+        const savedUser = safeJsonParse(localStorage.getItem(STORAGE_KEYS.authUser), null);
+        const savedUserTok = String(localStorage.getItem(STORAGE_KEYS.authToken) || "").trim();
+        if (savedUser && savedUser.username && savedUserTok) {
+          currentUser = savedUser;
+          authUserToken = savedUserTok;
+        } else {
+          currentUser = null;
+          authUserToken = "";
+        }
       } catch (_err) {
         bookmarks = [];
         unlockedChapters = [];
@@ -645,6 +715,309 @@
         readChapterIds = [];
         localReadNovelIds = [];
         remoteReadCounts = {};
+        currentUser = null;
+        authUserToken = "";
+      }
+    }
+
+    function saveAuthSession(user, token) {
+      currentUser = user && user.username ? user : null;
+      authUserToken = currentUser ? String(token || "").trim() : "";
+      try {
+        if (currentUser && authUserToken) {
+          localStorage.setItem(STORAGE_KEYS.authUser, JSON.stringify(currentUser));
+          localStorage.setItem(STORAGE_KEYS.authToken, authUserToken);
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.authUser);
+          localStorage.removeItem(STORAGE_KEYS.authToken);
+        }
+      } catch (_err) {}
+      syncAuthUI();
+    }
+
+    function syncAuthUI() {
+      const btn = document.getElementById("headerAuthBtn");
+      if (btn) {
+        if (currentUser && currentUser.username) {
+          btn.textContent = `@${currentUser.username}`;
+          btn.className =
+            "h-9 px-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[var(--pastel-text)] text-[11px] font-bold flex items-center justify-center max-w-[96px] truncate cursor-pointer";
+          btn.title = `Akun: ${currentUser.username}`;
+        } else {
+          btn.textContent = "Masuk";
+          btn.className =
+            "h-9 px-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer";
+          btn.title = "Masuk atau Daftar Akun";
+        }
+      }
+
+      const sideBox = document.getElementById("sideAccountBox");
+      if (sideBox) {
+        if (currentUser && currentUser.username) {
+          sideBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold truncate">@${escapeHtml(currentUser.username)}</div>
+                <div class="text-[10px] text-[var(--pastel-muted)] truncate">${escapeHtml(currentUser.email || "")}</div>
+              </div>
+              <button
+                type="button"
+                onclick="logoutAccount()"
+                class="px-2.5 py-1 rounded-lg bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Keluar
+              </button>
+            </div>
+          `;
+        } else {
+          sideBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] text-[var(--pastel-muted)] font-semibold">Belum masuk akun</span>
+              <button
+                type="button"
+                onclick="toggleMobileMenu(false); openAuthModal('login');"
+                class="px-3 py-1 rounded-lg bg-[var(--pastel-accent)] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Masuk / Daftar
+              </button>
+            </div>
+          `;
+        }
+      }
+    }
+
+    function openAuthModal(tab) {
+      const modal = document.getElementById("authModal");
+      if (!modal) return;
+      if (tab === "register" || tab === "login") {
+        authModalTab = tab;
+      }
+      authErrorMessage = "";
+      authShowPassword = false;
+      renderAuthModalBody();
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById("authModal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+      authErrorMessage = "";
+      authSubmitting = false;
+    }
+
+    function logoutAccount() {
+      saveAuthSession(null, "");
+      closeAuthModal();
+      chapterSecureCache.clear();
+      renderView();
+    }
+
+    function renderAuthModalBody() {
+      const body = document.getElementById("authModalBody");
+      const titleEl = document.getElementById("authModalTitle");
+      const subEl = document.getElementById("authModalSubtitle");
+      if (!body) return;
+
+      if (currentUser && currentUser.username) {
+        if (titleEl) titleEl.textContent = "Akun Saya";
+        if (subEl) subEl.textContent = "Tercatat & terlindungi di KertasBiru";
+        body.innerHTML = `
+          <div class="p-4 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4 space-y-1">
+            <div class="text-xs text-[var(--pastel-muted)]">Username (dipakai otomatis di komentar)</div>
+            <div class="text-sm font-extrabold">@${escapeHtml(currentUser.username)}</div>
+            <div class="text-xs text-[var(--pastel-muted)] pt-1">Email</div>
+            <div class="text-xs font-semibold">${escapeHtml(currentUser.email || "-")}</div>
+          </div>
+          <button
+            type="button"
+            onclick="logoutAccount()"
+            class="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold cursor-pointer"
+          >
+            Keluar dari Akun
+          </button>
+        `;
+        return;
+      }
+
+      if (titleEl) titleEl.textContent = authModalTab === "register" ? "Daftar Akun Baru" : "Masuk ke Akun";
+      if (subEl) subEl.textContent = "Untuk membuka bab terkunci & memakai username di komentar";
+
+      const tabActive = "bg-[var(--pastel-card)] text-[var(--pastel-accent)] border-[var(--pastel-accent)]/50 shadow-sm";
+      const tabIdle = "bg-transparent text-[var(--pastel-muted)] border-[var(--pastel-border)]";
+
+      body.innerHTML = `
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4">
+          <button
+            type="button"
+            onclick="authModalTab = 'login'; authErrorMessage = ''; renderAuthModalBody();"
+            class="py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${authModalTab === "login" ? tabActive : tabIdle}"
+          >
+            Masuk
+          </button>
+          <button
+            type="button"
+            onclick="authModalTab = 'register'; authErrorMessage = ''; renderAuthModalBody();"
+            class="py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${authModalTab === "register" ? tabActive : tabIdle}"
+          >
+            Daftar Akun
+          </button>
+        </div>
+
+        ${
+          authErrorMessage
+            ? `<div class="mb-3 p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">${escapeHtml(authErrorMessage)}</div>`
+            : ""
+        }
+
+        ${
+          authModalTab === "register"
+            ? `<form onsubmit="submitAuthRegister(event)" class="space-y-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Email</label>
+                  <input id="authRegEmail" type="email" required placeholder="nama@email.com" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Username</label>
+                  <input id="authRegUsername" type="text" required minlength="3" maxlength="24" placeholder="Contoh: pembaca_seru" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Kata Sandi (min. 6 karakter)</label>
+                  <div class="relative">
+                    <input id="authRegPassword" type="${authShowPassword ? "text" : "password"}" required minlength="6" placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-14 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                    <button type="button" onclick="authShowPassword = !authShowPassword; renderAuthModalBody();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--pastel-accent)] cursor-pointer">${authShowPassword ? "Tutup" : "Lihat"}</button>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  ${authSubmitting ? "disabled" : ""}
+                  class="w-full py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+                >
+                  ${authSubmitting ? "Mendaftarkan..." : "Daftar & Simpan Akun"}
+                </button>
+              </form>`
+            : `<form onsubmit="submitAuthLogin(event)" class="space-y-3">
+                <div>
+                  <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Email atau Username</label>
+                  <input id="authLoginIdentifier" type="text" required placeholder="Masukkan email atau username" class="w-full px-3 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-[var(--pastel-muted)] mb-1">Kata Sandi</label>
+                  <div class="relative">
+                    <input id="authLoginPassword" type="${authShowPassword ? "text" : "password"}" required placeholder="Masukkan kata sandi" class="w-full px-3 py-2 pr-14 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm" />
+                    <button type="button" onclick="authShowPassword = !authShowPassword; renderAuthModalBody();" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[var(--pastel-accent)] cursor-pointer">${authShowPassword ? "Tutup" : "Lihat"}</button>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  ${authSubmitting ? "disabled" : ""}
+                  class="w-full py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+                >
+                  ${authSubmitting ? "Memeriksa..." : "Masuk"}
+                </button>
+              </form>`
+        }
+      `;
+    }
+
+    async function callAuthApi(payload) {
+      const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
+      const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
+      const isStaticHost = proto === "file:" || host.endsWith("github.io");
+
+      if (!isStaticHost) {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      }
+
+      const endpoint = String(COMMENTS_ENDPOINT_URL || "").trim();
+      if (!endpoint) {
+        return { ok: false, error: "Endpoint Google Sheets belum diatur." };
+      }
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    function onAuthSuccessRefreshView() {
+      chapterErrorMessage = "";
+      if (currentView === "reader" && activeChapterId) {
+        const ch = allChapters.find((c) => c.id === activeChapterId);
+        if (ch && !isChapterLocked(ch)) {
+          fetchSecureChapterContent(activeChapterId);
+          return;
+        }
+      }
+      renderView();
+    }
+
+    async function submitAuthRegister(event) {
+      event.preventDefault();
+      if (authSubmitting) return;
+      const email = String((document.getElementById("authRegEmail") || {}).value || "").trim().toLowerCase();
+      const username = String((document.getElementById("authRegUsername") || {}).value || "").trim();
+      const password = String((document.getElementById("authRegPassword") || {}).value || "");
+
+      authSubmitting = true;
+      authErrorMessage = "";
+      renderAuthModalBody();
+
+      try {
+        const data = await callAuthApi({ action: "register", email, username, password });
+        if (!data || !data.ok || !data.user) {
+          authErrorMessage = (data && data.error) || "Pendaftaran gagal. Coba lagi.";
+          authSubmitting = false;
+          renderAuthModalBody();
+          return;
+        }
+        saveAuthSession(data.user, data.userToken || ("static_" + data.user.id));
+        authSubmitting = false;
+        closeAuthModal();
+        onAuthSuccessRefreshView();
+      } catch (_err) {
+        authErrorMessage = "Gagal terhubung ke server. Coba beberapa saat lagi.";
+        authSubmitting = false;
+        renderAuthModalBody();
+      }
+    }
+
+    async function submitAuthLogin(event) {
+      event.preventDefault();
+      if (authSubmitting) return;
+      const identifier = String((document.getElementById("authLoginIdentifier") || {}).value || "").trim();
+      const password = String((document.getElementById("authLoginPassword") || {}).value || "");
+
+      authSubmitting = true;
+      authErrorMessage = "";
+      renderAuthModalBody();
+
+      try {
+        const data = await callAuthApi({ action: "login", identifier, password });
+        if (!data || !data.ok || !data.user) {
+          authErrorMessage = (data && data.error) || "Email/username atau kata sandi salah.";
+          authSubmitting = false;
+          renderAuthModalBody();
+          return;
+        }
+        saveAuthSession(data.user, data.userToken || ("static_" + data.user.id));
+        authSubmitting = false;
+        closeAuthModal();
+        onAuthSuccessRefreshView();
+      } catch (_err) {
+        authErrorMessage = "Gagal terhubung ke server. Coba beberapa saat lagi.";
+        authSubmitting = false;
+        renderAuthModalBody();
       }
     }
 
@@ -661,6 +1034,9 @@
         localStorage.setItem(STORAGE_KEYS.theme, isDark ? "dark" : "light");
       } catch (_err) {}
       updateThemeIcon();
+      if (currentView === "reader" && activeChapterId) {
+        scheduleRenderChapterCanvas(activeChapterId);
+      }
     }
 
     function toggleMobileMenu(forceState) {
@@ -970,6 +1346,126 @@
       }
     }
 
+    function decodeProtectedPayload(sealed) {
+      const keyBin = atob(String((sealed && sealed.k) || ""));
+      const dataBin = atob(String((sealed && sealed.p) || ""));
+      if (!keyBin.length || !dataBin.length) {
+        throw new Error("Payload tidak valid");
+      }
+      const bytes = new Uint8Array(dataBin.length);
+      for (let i = 0; i < dataBin.length; i++) {
+        bytes[i] = dataBin.charCodeAt(i) ^ keyBin.charCodeAt(i % keyBin.length);
+      }
+      const jsonStr = new TextDecoder("utf-8").decode(bytes);
+      return JSON.parse(jsonStr);
+    }
+
+    function storeSecureChapterInCache(chapterId, payload) {
+      if (chapterSecureCache.has(chapterId)) {
+        chapterSecureCache.delete(chapterId);
+      }
+      chapterSecureCache.set(chapterId, payload);
+      // Simpan maksimal 3 bab aktif di memori agar teks tidak menumpuk
+      if (chapterSecureCache.size > 3) {
+        const oldestKey = chapterSecureCache.keys().next().value;
+        if (oldestKey) chapterSecureCache.delete(oldestKey);
+      }
+    }
+
+    async function fetchSecureChapterContent(chapterId, allowTokenRetry) {
+      if (!chapterId) return;
+      const chapter = allChapters.find((c) => c.id === chapterId);
+      if (!chapter || isChapterLocked(chapter)) return;
+
+      if (chapterSecureCache.has(chapterId)) {
+        chapterErrorMessage = "";
+        chapterLoadingId = "";
+        scheduleRenderChapterCanvas(chapterId);
+        return;
+      }
+
+      if (Array.isArray(chapter.fallbackParagraphs) && chapter.fallbackParagraphs.length) {
+        storeSecureChapterInCache(chapterId, {
+          paragraphs: chapter.fallbackParagraphs,
+          wmSeed: (clientToken || "KBREAD").slice(0, 12).toUpperCase()
+        });
+        chapterErrorMessage = "";
+        chapterLoadingId = "";
+        scheduleRenderChapterCanvas(chapterId);
+        return;
+      }
+
+      chapterLoadingId = chapterId;
+      chapterErrorMessage = "";
+      renderView();
+
+      try {
+        const res = await fetch("/api/chapter", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-KB-Reader": "1"
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            id: chapterId,
+            token: guardSessionToken,
+            userToken: authUserToken,
+            clientId: clientToken
+          })
+        });
+
+        if (res.status === 401) {
+          const errJson = await res.json().catch(() => ({}));
+          if (errJson && errJson.code === "AUTH_REQUIRED") {
+            chapterLoadingId = "";
+            chapterErrorMessage = "Silakan masuk atau daftar akun untuk membaca bab terkunci ini.";
+            if (currentView === "reader" && activeChapterId === chapterId) {
+              renderView();
+            }
+            return;
+          }
+          if (allowTokenRetry !== false) {
+            await loadBloggerData();
+            return fetchSecureChapterContent(chapterId, false);
+          }
+        }
+
+        if (res.status === 429) {
+          chapterLoadingId = "";
+          chapterErrorMessage = "Terlalu banyak permintaan bab dalam waktu singkat. Mohon tunggu sebentar lalu coba lagi.";
+          if (currentView === "reader" && activeChapterId === chapterId) {
+            renderView();
+          }
+          return;
+        }
+
+        if (!res.ok) {
+          throw new Error("Gagal memuat bab");
+        }
+
+        const sealed = await res.json();
+        const decoded = decodeProtectedPayload(sealed);
+        const paragraphs = Array.isArray(decoded && decoded.paragraphs) ? decoded.paragraphs : [];
+        storeSecureChapterInCache(chapterId, {
+          paragraphs,
+          wmSeed: String((decoded && decoded.wmSeed) || "KBGUARD")
+        });
+
+        chapterLoadingId = "";
+        chapterErrorMessage = "";
+        if (currentView === "reader" && activeChapterId === chapterId) {
+          renderView();
+        }
+      } catch (_err) {
+        chapterLoadingId = "";
+        chapterErrorMessage = "Isi bab gagal dimuat. Periksa koneksi lalu coba muat ulang.";
+        if (currentView === "reader" && activeChapterId === chapterId) {
+          renderView();
+        }
+      }
+    }
+
     function openChapterReader(novelId, chapterId) {
       if (unlockingChapterId && unlockingChapterId !== chapterId) {
         if (unlockTimer) {
@@ -982,15 +1478,17 @@
       currentView = "reader";
       activeNovelId = novelId;
       activeChapterId = chapterId;
+      chapterErrorMessage = "";
 
       const chapters = getChaptersForNovel(novelId);
       const targetChapter = chapters.find((c) => c.id === chapterId) || chapters[0];
       if (targetChapter && !isChapterLocked(targetChapter)) {
         trackChapterRead(novelId);
         markChapterAsRead(targetChapter.id);
+        fetchSecureChapterContent(targetChapter.id);
+      } else {
+        renderView();
       }
-
-      renderView();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -1029,7 +1527,7 @@
             trackChapterRead(activeNovelId);
           }
           markChapterAsRead(chapterId);
-          renderView();
+          fetchSecureChapterContent(chapterId);
         } else {
           renderView();
         }
@@ -1949,12 +2447,14 @@
       const bodyInput = document.getElementById(isReply ? "replyBodyInput" : "commentBodyInput");
       if (!nameInput || !bodyInput) return;
 
-      const rawName = String(nameInput.value || "").trim();
+      const rawName = currentUser && currentUser.username
+        ? String(currentUser.username).trim()
+        : String(nameInput.value || "").trim();
       const author = rawName || "Pembaca";
       const text = String(bodyInput.value || "").trim();
       if (!text) return;
 
-      if (rawName) {
+      if (rawName && !(currentUser && currentUser.username)) {
         savedCommenterName = rawName;
         try {
           localStorage.setItem(STORAGE_KEYS.commenterName, rawName);
@@ -2175,13 +2675,20 @@
             }
           </div>
           <form onsubmit="submitNovelComment(event, '${escapeHtml(novel.id)}', '', '')" class="space-y-3 mb-5">
-            <input
-              id="commentNameInput"
-              type="text"
-              value="${escapeHtml(savedCommenterName)}"
-              placeholder="Nama kamu..."
-              class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
-            />
+            ${
+              currentUser && currentUser.username
+                ? `<div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-xs">
+                     <span class="font-bold">Berkomentar sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span></span>
+                     <input id="commentNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
+                   </div>`
+                : `<input
+                     id="commentNameInput"
+                     type="text"
+                     value="${escapeHtml(savedCommenterName)}"
+                     placeholder="Nama kamu..."
+                     class="w-full px-3.5 py-2 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs sm:text-sm"
+                   />`
+            }
             <textarea
               id="commentBodyInput"
               rows="3"
@@ -2293,13 +2800,20 @@
                                   Batal
                                 </button>
                               </div>
-                              <input
-                                id="replyNameInput"
-                                type="text"
-                                value="${escapeHtml(savedCommenterName)}"
-                                placeholder="Nama kamu..."
-                                class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
-                              />
+                              ${
+                                currentUser && currentUser.username
+                                  ? `<div class="px-3 py-1.5 rounded-lg bg-[var(--pastel-soft)]/60 border border-[var(--pastel-border)] text-[11px] font-bold">
+                                       Sebagai <span class="text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</span>
+                                       <input id="replyNameInput" type="hidden" value="${escapeHtml(currentUser.username)}" />
+                                     </div>`
+                                  : `<input
+                                       id="replyNameInput"
+                                       type="text"
+                                       value="${escapeHtml(savedCommenterName)}"
+                                       placeholder="Nama kamu..."
+                                       class="w-full px-3 py-1.5 rounded-lg bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs"
+                                     />`
+                              }
                               <textarea
                                 id="replyBodyInput"
                                 rows="2"
@@ -2401,28 +2915,72 @@
                     &#128274;
                   </div>
                   <h2 class="text-base sm:text-lg font-extrabold mb-1.5">Bab Ini Terkunci</h2>
-                  <p class="text-xs sm:text-sm text-[var(--pastel-muted)] max-w-md mx-auto mb-5">
-                    Buka bab ini secara gratis dengan mengunjungi sponsor kami terlebih dahulu. Setelah terbuka, bab akan tersimpan di perangkat ini.
-                  </p>
                   ${
-                    unlockingChapterId === chapter.id
-                      ? `<div class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold text-[var(--pastel-accent)]">
-                          Membuka kunci bab dalam ${unlockCountdown} detik...
-                         </div>`
-                      : `<a
-                          href="${escapeHtml(getChapterSponsorUrl(chapter))}"
-                          target="_blank"
-                          rel="nofollow noopener noreferrer"
-                          onclick="startChapterUnlock('${escapeHtml(chapter.id)}')"
-                          class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                    !(currentUser && currentUser.username)
+                      ? `<p class="text-xs sm:text-sm text-[var(--pastel-muted)] max-w-md mx-auto mb-5">
+                           Silakan masuk atau daftar akun gratis terlebih dahulu untuk membuka bab terkunci ini.
+                         </p>
+                         <button
+                           type="button"
+                           onclick="openAuthModal('login')"
+                           class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
                          >
-                          Buka Bab via Sponsor &rarr;
-                         </a>`
+                           Masuk / Daftar Akun &rarr;
+                         </button>`
+                      : `<p class="text-xs sm:text-sm text-[var(--pastel-muted)] max-w-md mx-auto mb-5">
+                           Buka bab ini secara gratis dengan mengunjungi sponsor kami terlebih dahulu. Setelah terbuka, bab akan tersimpan di perangkat ini.
+                         </p>
+                         ${
+                           unlockingChapterId === chapter.id
+                             ? `<div class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs sm:text-sm font-bold text-[var(--pastel-accent)]">
+                                 Membuka kunci bab dalam ${unlockCountdown} detik...
+                                </div>`
+                             : `<a
+                                 href="${escapeHtml(getChapterSponsorUrl(chapter))}"
+                                 target="_blank"
+                                 rel="nofollow noopener noreferrer"
+                                 onclick="startChapterUnlock('${escapeHtml(chapter.id)}')"
+                                 class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                                >
+                                 Buka Bab via Sponsor &rarr;
+                                </a>`
+                         }`
                   }
                  </div>`
-              : `<div class="text-sm sm:text-base leading-loose space-y-4">
-                  ${chapter.htmlContent || `<p>${escapeHtml(chapter.textContent || "")}</p>`}
+              : chapterLoadingId === chapter.id
+              ? `<div class="py-12 text-center space-y-2.5">
+                   <div class="w-8 h-8 rounded-full border-2 border-[var(--pastel-accent)] border-t-transparent animate-spin mx-auto"></div>
+                   <p class="text-xs sm:text-sm font-semibold text-[var(--pastel-muted)]">Memuat isi bab...</p>
                  </div>`
+              : chapterErrorMessage
+              ? `<div class="rounded-2xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] p-6 text-center my-4">
+                   <p class="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 mb-3">${escapeHtml(chapterErrorMessage)}</p>
+                   <div class="flex items-center justify-center gap-2 flex-wrap">
+                     ${
+                       !(currentUser && currentUser.username) && chapter.isLocked
+                         ? `<button
+                              type="button"
+                              onclick="openAuthModal('login')"
+                              class="px-4 py-2 rounded-xl bg-[var(--pastel-accent)] text-white text-xs font-bold cursor-pointer"
+                            >
+                              Masuk / Daftar Akun
+                            </button>`
+                         : ""
+                     }
+                     <button
+                       type="button"
+                       onclick="fetchSecureChapterContent('${escapeHtml(chapter.id)}')"
+                       class="px-4 py-2 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold cursor-pointer"
+                     >
+                       Coba Lagi
+                     </button>
+                   </div>
+                 </div>`
+              : `<div
+                   id="chapterCanvasReaderHost"
+                   data-chapter-id="${escapeHtml(chapter.id)}"
+                   class="w-full select-none pointer-events-none space-y-1"
+                 ></div>`
           }
 
           <div class="mt-8 pt-4 border-t border-[var(--pastel-border)] flex items-center justify-between gap-3">
@@ -2453,6 +3011,152 @@
       `;
     }
 
+    function wrapCanvasLines(ctx, text, maxWidth) {
+      const words = String(text || "").split(/\s+/).filter(Boolean);
+      const lines = [];
+      let currentLine = "";
+
+      for (const word of words) {
+        const candidate = currentLine ? `${currentLine} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          currentLine = candidate;
+        } else {
+          if (currentLine) {
+            lines.push(currentLine);
+            currentLine = "";
+          }
+          if (ctx.measureText(word).width <= maxWidth) {
+            currentLine = word;
+          } else {
+            let chunk = "";
+            for (const ch of word) {
+              if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                lines.push(chunk);
+                chunk = ch;
+              } else {
+                chunk += ch;
+              }
+            }
+            currentLine = chunk;
+          }
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+      return lines;
+    }
+
+    function renderActiveChapterCanvas(chapterId) {
+      const host = document.getElementById("chapterCanvasReaderHost");
+      if (!host) return;
+      const targetId = chapterId || host.getAttribute("data-chapter-id") || activeChapterId;
+      const cached = chapterSecureCache.get(targetId);
+      if (!cached) {
+        if (targetId && chapterLoadingId !== targetId && !chapterErrorMessage) {
+          fetchSecureChapterContent(targetId);
+        }
+        return;
+      }
+
+      const paragraphs = Array.isArray(cached.paragraphs) ? cached.paragraphs : [];
+      const wmSeed = String(cached.wmSeed || "KB");
+      const width = Math.max(260, Math.floor(host.clientWidth || 640));
+      lastCanvasRenderWidth = width;
+
+      const isMobile = width < 500;
+      const fontSize = isMobile ? 15 : 16;
+      const lineHeight = Math.round(fontSize * 1.85);
+      const paragraphGap = Math.round(fontSize * 1.15);
+      const fontSpec = `400 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
+      const isDark = document.documentElement.classList.contains("dark");
+      const textColor = isDark ? "#eef4ff" : "#162b4d";
+      const wmColor = isDark ? "rgba(147, 174, 214, 0.025)" : "rgba(22, 43, 77, 0.024)";
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      const measureCanvas = document.createElement("canvas");
+      const mCtx = measureCanvas.getContext("2d");
+      if (!mCtx) return;
+      mCtx.font = fontSpec;
+
+      const wrappedParagraphs = paragraphs.map((p) => wrapCanvasLines(mCtx, p, width));
+      if (!wrappedParagraphs.length) {
+        wrappedParagraphs.push(["Isi bab belum tersedia."]);
+      }
+
+      // Bagi menjadi beberapa blok canvas (maks ~1000px per canvas) agar tajam di semua layar & aman dari batas height mobile
+      const chunks = [];
+      let currentBlock = [];
+      let currentHeight = 8;
+      const maxChunkHeight = 980;
+
+      for (const lines of wrappedParagraphs) {
+        const paraHeight = lines.length * lineHeight + paragraphGap;
+        if (currentBlock.length > 0 && currentHeight + paraHeight > maxChunkHeight) {
+          chunks.push({ paragraphs: currentBlock, height: currentHeight });
+          currentBlock = [];
+          currentHeight = 8;
+        }
+        currentBlock.push(lines);
+        currentHeight += paraHeight;
+      }
+      if (currentBlock.length > 0) {
+        chunks.push({ paragraphs: currentBlock, height: currentHeight });
+      }
+
+      host.innerHTML = "";
+      chunks.forEach((chunk, chunkIdx) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(width * dpr);
+        canvas.height = Math.ceil(chunk.height * dpr);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${chunk.height}px`;
+        canvas.style.display = "block";
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.scale(dpr, dpr);
+
+        // Watermark forensik ultra-tipis (nyaris tak terlihat saat baca, tetap membekas jika di-screenshot)
+        ctx.save();
+        ctx.font = "600 11px Inter, sans-serif";
+        ctx.fillStyle = wmColor;
+        ctx.rotate(-0.26);
+        const wmText = `KB-${wmSeed}`;
+        for (let wy = 40; wy < chunk.height + 160; wy += 170) {
+          for (let wx = -80; wx < width + 120; wx += 220) {
+            ctx.fillText(wmText, wx, wy);
+          }
+        }
+        ctx.restore();
+
+        // Gambar teks bab
+        ctx.font = fontSpec;
+        ctx.fillStyle = textColor;
+        ctx.textBaseline = "top";
+
+        let y = 4;
+        for (const lines of chunk.paragraphs) {
+          for (const line of lines) {
+            ctx.fillText(line, 0, y);
+            y += lineHeight;
+          }
+          y += paragraphGap;
+        }
+
+        // Micro steganographic trace dari seed di sudut kanvas
+        for (let i = 0; i < Math.min(wmSeed.length, 12); i++) {
+          const code = wmSeed.charCodeAt(i);
+          ctx.fillStyle = `rgba(${code % 255}, ${(code * 3 + chunkIdx) % 255}, 180, 0.015)`;
+          ctx.fillRect(i * 4, chunk.height - 2, 1, 1);
+        }
+
+        host.appendChild(canvas);
+      });
+    }
+
+    function scheduleRenderChapterCanvas(chapterId) {
+      requestAnimationFrame(() => renderActiveChapterCanvas(chapterId));
+    }
+
     function renderView() {
       const host = document.getElementById("appViewport");
       if (!host) return;
@@ -2480,6 +3184,7 @@
         host.innerHTML = renderDetailView();
       } else if (currentView === "reader") {
         host.innerHTML = renderReaderView();
+        scheduleRenderChapterCanvas(activeChapterId);
       } else {
         host.innerHTML = renderHomeView();
       }
@@ -2646,6 +3351,7 @@
         if (isChapter) {
           const parentMatch = labels.find((l) => l.toLowerCase().startsWith("novel:"));
           const parentName = parentMatch ? parentMatch.replace(/^novel:/i, "").trim().toLowerCase() : "";
+          const fallbackParagraphs = rawHtml ? stripHtmlToLines(rawHtml) : null;
           parsedChapters.push({
             id,
             title: rawTitle,
@@ -2653,8 +3359,7 @@
             isLocked,
             order: index + 1,
             publishedMs,
-            htmlContent: rawHtml,
-            textContent: plainText
+            fallbackParagraphs
           });
         } else {
           const { author, synopsis } = extractAuthorAndSynopsis(rawHtml, plainText, labels, feedAuthor);
@@ -2793,18 +3498,23 @@
       const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
       const isStaticHost = proto === "file:" || host.endsWith("github.io");
 
-      // Di Vercel / Express, utamakan /api/feed karena sudah mendukung pagination ratusan-ribuan bab
+      // Di Vercel / Express, selalu muat via /api/feed agar isi bab & sumber feed tidak bocor ke publik
       if (!isStaticHost) {
         try {
           const res = await fetch("/api/feed", { cache: "no-store" });
           if (res.ok) {
             const json = await res.json();
+            if (json && typeof json.guardToken === "string") {
+              guardSessionToken = json.guardToken;
+            }
             if (json && json.feed && Array.isArray(json.feed.entry)) {
               parseBloggerEntries(json.feed.entry);
               return;
             }
           }
         } catch (_err) {}
+        renderView();
+        return;
       }
 
       const proxyEndpoint = String(FEED_ENDPOINT_URL || "").trim();
@@ -3048,6 +3758,27 @@
         }
       });
 
+      document.addEventListener("keyup", (e) => {
+        if (e.key === "PrintScreen" || e.keyCode === 44) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText("").catch(() => {});
+          }
+        }
+      });
+
+      window.addEventListener("beforeprint", () => {
+        const host = document.getElementById("chapterCanvasReaderHost");
+        if (host) host.innerHTML = "";
+        setBlankShieldState(true);
+      });
+
+      window.addEventListener("afterprint", () => {
+        checkDevToolsStatus();
+        if (!isDevToolsBlankActive && currentView === "reader" && activeChapterId) {
+          scheduleRenderChapterCanvas(activeChapterId);
+        }
+      });
+
       checkDevToolsStatus();
       setInterval(checkDevToolsStatus, 1500);
     }
@@ -3128,14 +3859,14 @@
           };
           const idx = hashStringCode(item.id || item.title);
           const headlines = [
-            `Update Bookmark: ${item.novelTitle || "Novel Tersimpan"}`,
-            `Bab Baru di Bookmark! ${item.novelTitle || "Novel Kamu"}`,
-            `Lanjutan Novel Bookmark! ${item.novelTitle || "KertasBiru"}`
+            `Kelanjutan ${item.novelTitle || "Cerita Favorit"} Sudah Rilis!`,
+            `Bab Baru ${item.novelTitle || "Novelmu"} Sudah Tayang!`,
+            `${item.novelTitle || "Cerita Simpananmu"} Ada Bab Baru!`
           ];
           return {
             ...item,
             ctrHeadline: headlines[idx % headlines.length],
-            ctrBody: `${item.title} baru terbit di novel yang kamu bookmark. Klik untuk langsung membaca!`
+            ctrBody: `${item.title} baru saja terbit. Yuk langsung lanjut baca!`
           };
         });
     }
@@ -3311,7 +4042,7 @@
     async function triggerNativeUpdateNotification(item, isWelcomeSample) {
       if (!item || typeof Notification === "undefined" || Notification.permission !== "granted") return;
 
-      const title = isWelcomeSample ? `Notifikasi Website Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
+      const title = isWelcomeSample ? `Notifikasi Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
       const options = {
         body: item.ctrBody,
         tag: `kb_update_${item.id}`,
@@ -3359,7 +4090,7 @@
 
       const isBookmark = Boolean((options && options.isBookmark) || item.isBookmarkUpdate);
       const badgeLabel = isBookmark
-        ? "★ UPDATE BOOKMARK"
+        ? "★ LANJUTAN BARU"
         : item.type === "chapter"
         ? "BAB BARU"
         : "BUKU BARU";
@@ -3511,16 +4242,16 @@
       updateNotifBadge();
 
       if (activeNotifTab === "bookmark") {
-        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Khusus menampilkan pembaruan bab terbaru dari novel yang kamu simpan di <strong class="text-[var(--pastel-text)]">Bookmark</strong>.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Kabar bab terbaru khusus dari novel yang kamu simpan.</div>`;
 
         if (!bookmarks.length) {
-          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Kamu belum menyimpan novel di Bookmark. Tekan tombol <strong>Simpan Bookmark</strong> di halaman novel untuk memantau update babnya di sini.</div>`;
+          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Belum ada novel yang kamu simpan. Ketuk <strong>Simpan Bookmark</strong> di halaman novel agar bab barunya muncul di sini.</div>`;
           return;
         }
 
         const bmItems = getBookmarkChapterUpdates();
         if (!bmItems.length) {
-          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Belum ada update bab untuk novel bookmark kamu.</div>`;
+          body.innerHTML = `<div class="p-5 text-center text-xs text-[var(--pastel-muted)]">Belum ada bab baru untuk novel di koleksimu.</div>`;
           return;
         }
 
@@ -3545,7 +4276,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-1.5 mb-0.5">
                     <span class="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[9px] font-extrabold text-rose-600 dark:text-rose-400">
-                      &#9733; BAB BOOKMARK
+                      &#9733; LANJUTAN BARU
                     </span>
                     <span class="text-[10px] text-[var(--pastel-muted)]">${escapeHtml(formatRelativeTime(item.publishedMs))}</span>
                   </div>
@@ -3561,11 +4292,11 @@
       }
 
       if (typeof Notification === "undefined") {
-        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi browser tidak tersedia di perangkat ini. Update Series &amp; Bab website tetap tampil di bawah.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi browser belum didukung di perangkat ini. Kabar rilis terbaru tetap tampil di bawah.</div>`;
       } else if (Notification.permission === "granted") {
-        permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi Browser Aktif &mdash; Info otomatis tiap ada Series atau Bab baru di website.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi browser aktif &mdash; info otomatis tiap ada cerita atau bab baru.</div>`;
       } else if (Notification.permission === "denied") {
-        permBox.innerHTML = `<div class="text-[11px] text-amber-600 dark:text-amber-400">Izin notifikasi browser diblokir. Aktifkan lewat ikon gembok di address bar jika ingin pop-up browser untuk update website.</div>`;
+        permBox.innerHTML = `<div class="text-[11px] text-amber-600 dark:text-amber-400">Izin notifikasi diblokir browser. Aktifkan lewat ikon gembok di address bar jika ingin pop-up notifikasi.</div>`;
       } else {
         permBox.innerHTML = `
           <button
@@ -3573,14 +4304,14 @@
             onclick="requestBrowserNotificationPermission()"
             class="w-full py-2 px-3 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold cursor-pointer"
           >
-            Aktifkan Notifikasi Browser (Update Website)
+            Aktifkan Notifikasi Browser
           </button>
         `;
       }
 
       const items = feedUpdates.slice(0, 12);
       if (!items.length) {
-        body.innerHTML = `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Belum ada update Series atau Chapter di website.</div>`;
+        body.innerHTML = `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Belum ada rilis cerita atau bab baru.</div>`;
         return;
       }
 
@@ -3953,11 +4684,23 @@
     }
 
     window.addEventListener("scroll", updateScrollToTopVisibility, { passive: true });
+    let canvasResizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (currentView !== "reader" || !activeChapterId) return;
+      if (canvasResizeTimer) clearTimeout(canvasResizeTimer);
+      canvasResizeTimer = setTimeout(() => {
+        const host = document.getElementById("chapterCanvasReaderHost");
+        if (host && Math.abs((host.clientWidth || 0) - lastCanvasRenderWidth) > 8) {
+          renderActiveChapterCanvas(activeChapterId);
+        }
+      }, 150);
+    });
 
     window.addEventListener("DOMContentLoaded", () => {
       initContentProtection();
       parsePendingDeepLinkFromUrl();
       loadSavedState();
+      syncAuthUI();
       applyConfiguredAdSlots();
       updateNotifBadge();
       renderView();

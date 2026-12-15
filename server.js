@@ -1,69 +1,19 @@
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
+import { handleFeedRequest, handleChapterRequest, handleAuthRequest } from "./api/_lib/contentGuard.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const DEFAULT_FEED_BASE = Buffer.from(
-  "aHR0cHM6Ly9iYWNhbm92ZWxrdWRvbmdhaC5ibG9nc3BvdC5jb20=",
-  "base64"
-).toString("utf8");
 
-app.get("/api/feed", async (_req, res) => {
-  const baseUrl = String(process.env.BLOGGER_FEED_URL || DEFAULT_FEED_BASE).replace(/\/+$/, "");
-  if (!baseUrl) {
-    return res.status(404).json({ error: "Feed not configured" });
-  }
-  try {
-    const pageSize = 150;
-    const maxPages = 20;
-    const seenIds = new Set();
-    const allEntries = [];
-    let rootFeed = null;
+app.use(express.json({ limit: "64kb" }));
 
-    for (let page = 0; page < maxPages; page++) {
-      const startIndex = page * pageSize + 1;
-      const url = `${baseUrl}/feeds/posts/default?alt=json&max-results=${pageSize}&start-index=${startIndex}`;
-      const upstream = await fetch(url, {
-        headers: { Accept: "application/json" }
-      });
-      if (!upstream.ok) {
-        if (page === 0) {
-          return res.status(502).json({ error: "Upstream feed error" });
-        }
-        break;
-      }
-      const data = await upstream.json();
-      const feed = data && data.feed;
-      if (!rootFeed && feed) {
-        rootFeed = { ...feed };
-      }
-      const entries = (feed && Array.isArray(feed.entry) && feed.entry) || [];
-      for (const entry of entries) {
-        const id = (entry && entry.id && entry.id.$t) || "";
-        if (id && seenIds.has(id)) continue;
-        if (id) seenIds.add(id);
-        allEntries.push(entry);
-      }
-      if (entries.length < pageSize) {
-        break;
-      }
-    }
-
-    res.setHeader("Cache-Control", "no-store");
-    return res.json({
-      feed: {
-        ...(rootFeed || {}),
-        entry: allEntries
-      }
-    });
-  } catch (_err) {
-    return res.status(502).json({ error: "Failed to load feed" });
-  }
-});
+app.get("/api/feed", handleFeedRequest);
+app.post("/api/chapter", handleChapterRequest);
+app.post("/api/auth", handleAuthRequest);
 
 app.get("/api/env.js", (_req, res) => {
   const env = {};
