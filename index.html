@@ -126,18 +126,10 @@
         oninput="handleHeaderSearch(this.value)"
         placeholder="Cari..."
         aria-label="Cari novel"
-        class="w-16 sm:w-44 md:w-56 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
+        class="flex-1 min-w-0 max-w-[165px] sm:max-w-[240px] px-3 py-1.5 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] text-xs font-medium text-[var(--pastel-text)]"
       />
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button
-          id="headerAuthBtn"
-          type="button"
-          onclick="openAuthModal('login')"
-          class="h-9 px-2.5 rounded-xl bg-[var(--pastel-accent)] text-white text-[11px] font-bold flex items-center justify-center max-w-[92px] truncate cursor-pointer"
-        >
-          Masuk
-        </button>
         <button
           id="notifBellBtn"
           type="button"
@@ -736,21 +728,6 @@
     }
 
     function syncAuthUI() {
-      const btn = document.getElementById("headerAuthBtn");
-      if (btn) {
-        if (currentUser && currentUser.username) {
-          btn.textContent = `@${currentUser.username}`;
-          btn.className =
-            "h-9 px-2.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[var(--pastel-text)] text-[11px] font-bold flex items-center justify-center max-w-[96px] truncate cursor-pointer";
-          btn.title = `Akun: ${currentUser.username}`;
-        } else {
-          btn.textContent = "Masuk";
-          btn.className =
-            "h-9 px-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-[11px] font-bold flex items-center justify-center shrink-0 cursor-pointer";
-          btn.title = "Masuk atau Daftar Akun";
-        }
-      }
-
       const sideBox = document.getElementById("sideAccountBox");
       if (sideBox) {
         if (currentUser && currentUser.username) {
