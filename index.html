@@ -3471,7 +3471,8 @@
           : [];
 
         const lowerLabels = labels.map((l) => l.toLowerCase());
-        const isChapter = lowerLabels.some((l) => l.includes("bab") || l.includes("chapter"));
+        const hasSeriesTag = lowerLabels.some((l) => l === "series" || l === "novel");
+        const isChapter = !hasSeriesTag && lowerLabels.some((l) => l.includes("bab") || l.includes("chapter"));
         const isLocked = lowerLabels.some(
           (l) => l === "kunci" || l === "locked" || l === "terkunci" || l.startsWith("kunci:") || l.startsWith("locked:")
         );
@@ -3484,6 +3485,8 @@
           return (
             !low.includes("tamat") &&
             !low.includes("berlanjut") &&
+            low !== "ongoing" &&
+            low !== "completed" &&
             !low.includes("novel") &&
             !low.startsWith("novel:") &&
             !low.includes("series") &&
@@ -3507,12 +3510,18 @@
 
         if (isChapter) {
           const parentMatch = labels.find((l) => l.toLowerCase().startsWith("novel:"));
-          const parentName = parentMatch ? parentMatch.replace(/^novel:/i, "").trim().toLowerCase() : "";
+          const parentName = parentMatch
+            ? parentMatch.replace(/^novel:/i, "").replace(/\s+/g, " ").trim().toLowerCase()
+            : "";
+          const normLabels = lowerLabels
+            .map((l) => l.replace(/\s+/g, " ").trim())
+            .filter(Boolean);
           const fallbackParagraphs = rawHtml ? stripHtmlToLines(rawHtml) : null;
           parsedChapters.push({
             id,
             title: rawTitle,
             parentName,
+            labels: normLabels,
             isLocked,
             order: index + 1,
             publishedMs,
@@ -3534,18 +3543,63 @@
         }
       });
 
+      const normTitle = (str) => String(str || "").replace(/\s+/g, " ").trim().toLowerCase();
+
       parsedChapters.forEach((ch) => {
-        let matchedNovel = parsedNovels.find(
-          (n) => ch.parentName && n.title.toLowerCase().includes(ch.parentName)
-        );
-        if (!matchedNovel) {
-          matchedNovel = parsedNovels.find((n) =>
-            ch.title.toLowerCase().includes(n.title.toLowerCase())
-          );
+        const chLabels = Array.isArray(ch.labels) ? ch.labels : [];
+        let matchedNovel = null;
+
+        // 1. Cocokkan label berawalan "novel:<judul>"
+        if (ch.parentName) {
+          matchedNovel =
+            parsedNovels.find((n) => normTitle(n.title) === ch.parentName) ||
+            parsedNovels.find((n) => normTitle(n.title).includes(ch.parentName));
         }
-        if (!matchedNovel && parsedNovels.length) {
+
+        // 2. Cocokkan label judul buku langsung (misal label "Jebakan Selir")
+        if (!matchedNovel && chLabels.length) {
+          matchedNovel = parsedNovels.find((n) => chLabels.includes(normTitle(n.title)));
+          if (!matchedNovel) {
+            matchedNovel = parsedNovels.find((n) => {
+              const nTitle = normTitle(n.title);
+              if (!nTitle || nTitle.length < 3) return false;
+              return chLabels.some((lbl) => {
+                if (
+                  !lbl ||
+                  lbl.length < 3 ||
+                  lbl === "chapter" ||
+                  lbl === "bab" ||
+                  lbl === "locked" ||
+                  lbl === "kunci" ||
+                  lbl === "terkunci" ||
+                  lbl === "series" ||
+                  lbl === "novel" ||
+                  lbl === "ongoing" ||
+                  lbl === "tamat" ||
+                  lbl === "berlanjut"
+                ) {
+                  return false;
+                }
+                return nTitle.includes(lbl) || lbl.includes(nTitle);
+              });
+            });
+          }
+        }
+
+        // 3. Cocokkan judul postingan bab jika memuat judul novel
+        if (!matchedNovel) {
+          const chTitleLow = normTitle(ch.title);
+          matchedNovel = parsedNovels.find((n) => {
+            const nTitle = normTitle(n.title);
+            return nTitle.length >= 3 && chTitleLow.includes(nTitle);
+          });
+        }
+
+        // 4. Fallback hanya jika situs baru punya 1 novel saja
+        if (!matchedNovel && parsedNovels.length === 1) {
           matchedNovel = parsedNovels[0];
         }
+
         ch.novelId = matchedNovel ? matchedNovel.id : "";
         ch.novelTitle = matchedNovel ? matchedNovel.title : "";
         ch.cover = (matchedNovel && matchedNovel.cover) || "";
