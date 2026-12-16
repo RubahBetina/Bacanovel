@@ -550,9 +550,120 @@ export async function handleAuthRequest(req, res) {
 
       const userToken = issueUserToken(data.user);
       res.setHeader("Cache-Control", "no-store");
-      return res.status(200).json({ ok: true, user: data.user, userToken });
+      return res.status(200).json({
+        ok: true,
+        user: data.user,
+        userToken,
+        progress: data.progress && typeof data.progress === "object" ? data.progress : { unlocked: [], read: [] }
+      });
     } catch (_err) {
       return res.status(502).json({ ok: false, error: "Gagal terhubung ke Google Sheets." });
+    }
+  }
+
+  if (action === "deleteAccount") {
+    const userToken = String(body.userToken || (req.headers && req.headers["x-kb-user"]) || "").trim();
+    const password = String(body.password || "");
+    const authed = verifyUserToken(userToken);
+    if (!authed) {
+      return res.status(401).json({ ok: false, error: "Sesi login tidak valid. Silakan masuk ulang." });
+    }
+    if (!password) {
+      return res.status(400).json({ ok: false, error: "Kata sandi wajib diisi untuk menghapus akun." });
+    }
+
+    try {
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "deleteAccount",
+          userId: authed.uid,
+          password
+        })
+      });
+      const text = await upstream.text();
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch (_err) {}
+
+      if (!data || typeof data !== "object") {
+        return res.status(502).json({ ok: false, error: "Respon server Google Sheets tidak valid." });
+      }
+      if (!data.ok) {
+        const msg =
+          String(data.error || "") === "novelId and text are required"
+            ? "Fitur hapus akun belum aktif di Google Apps Script kamu. Salin kode Apps Script terbaru dari README.md lalu Deploy New version."
+            : String(data.error || "Gagal menghapus akun.");
+        return res.status(400).json({ ok: false, error: msg });
+      }
+
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ ok: true, deleted: true });
+    } catch (_err) {
+      return res.status(502).json({ ok: false, error: "Gagal terhubung ke Google Sheets." });
+    }
+  }
+
+  if (action === "getProgress" || action === "saveProgress") {
+    const userToken = String(body.userToken || (req.headers && req.headers["x-kb-user"]) || "").trim();
+    const authed = verifyUserToken(userToken);
+    if (!authed) {
+      return res.status(401).json({ ok: false, error: "Sesi login tidak valid." });
+    }
+
+    const sanitizeIdArray = (arr, limit) => {
+      if (!Array.isArray(arr)) return [];
+      const out = [];
+      const seen = new Set();
+      for (const item of arr) {
+        const val = String(item || "").trim().slice(0, 120);
+        if (val && !seen.has(val)) {
+          seen.add(val);
+          out.push(val);
+        }
+      }
+      return out.slice(-limit);
+    };
+
+    const payload =
+      action === "saveProgress"
+        ? {
+            action: "saveProgress",
+            userId: authed.uid,
+            unlocked: sanitizeIdArray(body.unlocked, 1000),
+            read: sanitizeIdArray(body.read, 1500)
+          }
+        : {
+            action: "getProgress",
+            userId: authed.uid
+          };
+
+    try {
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const text = await upstream.text();
+      let data = null;
+      try {
+        data = JSON.parse(text);
+      } catch (_err) {}
+
+      if (!data || typeof data !== "object" || !data.ok) {
+        return res.status(200).json({ ok: false, skipped: true });
+      }
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({
+        ok: true,
+        progress: data.progress && typeof data.progress === "object" ? data.progress : { unlocked: [], read: [] }
+      });
+    } catch (_err) {
+      return res.status(200).json({ ok: false, skipped: true });
     }
   }
 

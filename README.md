@@ -81,6 +81,7 @@ const COMMENTS_SHEET_NAME = "Komentar";
 const ADS_SHEET_NAME = "Iklan";
 const READERS_SHEET_NAME = "Pembaca";
 const ACCOUNTS_SHEET_NAME = "Akun";
+const PROGRESS_SHEET_NAME = "ProgresAkun";
 // GANTI baris di bawah ini dengan alamat Blogger kamu (contoh: "https://novelsaya.blogspot.com")
 const BLOGGER_FEED_URL = "https://alamat-blog-kamu.blogspot.com";
 
@@ -118,32 +119,58 @@ function ensureSheets_() {
   if (!accountSheet) {
     accountSheet = ss.insertSheet(ACCOUNTS_SHEET_NAME);
     accountSheet.appendRow(["id", "email", "username", "passwordHash", "salt", "createdAt"]);
-    lockAccountsRows_(accountSheet);
   }
+  lockProtectedSheet_(accountSheet, "KB_ACCOUNTS_LOCK", 6, true);
 
-  return { commentSheet, adSheet, readerSheet, accountSheet };
+  let progressSheet = ss.getSheetByName(PROGRESS_SHEET_NAME);
+  if (!progressSheet) {
+    progressSheet = ss.insertSheet(PROGRESS_SHEET_NAME);
+    progressSheet.appendRow(["userId", "unlockedIds", "readIds", "updatedAt"]);
+  }
+  lockProtectedSheet_(progressSheet, "KB_PROGRESS_LOCK", 4, true);
+
+  return { commentSheet, adSheet, readerSheet, accountSheet, progressSheet };
 }
 
-function lockAccountsRows_(accountSheet) {
+function lockProtectedSheet_(sheet, lockTag, colCount, shouldHide) {
   try {
-    const lastRow = Math.max(1, accountSheet.getLastRow());
-    const range = accountSheet.getRange(1, 1, lastRow, 6);
-    const protections = accountSheet.getProtections(SpreadsheetApp.ProtectionType.RANGE);
+    // 1. Kunci seluruh isi sheet (warning-only mencegah edit tak sengaja termasuk oleh pemilik sheet)
+    const sheetProts = sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+    let hasSheetProt = false;
+    for (let i = 0; i < sheetProts.length; i++) {
+      if (sheetProts[i].getDescription() === lockTag + "_SHEET") {
+        hasSheetProt = true;
+        break;
+      }
+    }
+    if (!hasSheetProt) {
+      const sp = sheet.protect().setDescription(lockTag + "_SHEET");
+      sp.setWarningOnly(true);
+    }
+
+    // 2. Kunci rentang baris terisi & beri latar lembut
+    const lastRow = Math.max(1, sheet.getLastRow());
+    const range = sheet.getRange(1, 1, lastRow, colCount || 6);
+    const protections = sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE);
     let mainProt = null;
     for (let i = 0; i < protections.length; i++) {
-      if (protections[i].getDescription() === "KB_ACCOUNTS_LOCK") {
+      if (protections[i].getDescription() === lockTag) {
         mainProt = protections[i];
         break;
       }
     }
     if (!mainProt) {
-      mainProt = range.protect().setDescription("KB_ACCOUNTS_LOCK");
+      mainProt = range.protect().setDescription(lockTag);
     } else {
       mainProt.setRange(range);
     }
-    // Warning-only mengunci semua baris dari perubahan tak sengaja (termasuk oleh pemilik sheet)
     mainProt.setWarningOnly(true);
     range.setBackground("#f8fafc");
+
+    // 3. Sembunyikan tab agar tidak tampil & tidak tersentuh di daftar sheet biasa
+    if (shouldHide && !sheet.isSheetHidden()) {
+      sheet.hideSheet();
+    }
   } catch (_err) {}
 }
 
@@ -322,8 +349,55 @@ function sanitizeSheetCell_(val, maxLen) {
   return str;
 }
 
+function parseProgressIds_(raw) {
+  try {
+    const arr = JSON.parse(String(raw || "[]"));
+    if (!Array.isArray(arr)) return [];
+    const seen = {};
+    const out = [];
+    for (let i = 0; i < arr.length; i++) {
+      const s = String(arr[i] || "").trim();
+      if (s && !seen[s]) {
+        seen[s] = true;
+        out.push(s);
+      }
+    }
+    return out;
+  } catch (_err) {
+    return [];
+  }
+}
+
+function mergeProgressLists_(baseList, incomingList, maxItems) {
+  const seen = {};
+  const out = [];
+  const combined = (baseList || []).concat(incomingList || []);
+  for (let i = 0; i < combined.length; i++) {
+    const s = String(combined[i] || "").trim();
+    if (s && !seen[s]) {
+      seen[s] = true;
+      out.push(s);
+    }
+  }
+  return out.slice(-(maxItems || 1200));
+}
+
+function getUserProgress_(progressSheet, userId) {
+  const rows = progressSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || "").trim() === userId) {
+      return {
+        rowIndex: i + 1,
+        unlocked: parseProgressIds_(rows[i][1]),
+        read: parseProgressIds_(rows[i][2])
+      };
+    }
+  }
+  return { rowIndex: -1, unlocked: [], read: [] };
+}
+
 function doPost(e) {
-  const { commentSheet, readerSheet, accountSheet } = ensureSheets_();
+  const { commentSheet, readerSheet, accountSheet, progressSheet } = ensureSheets_();
 
   let body = {};
   try {
@@ -334,7 +408,7 @@ function doPost(e) {
 
   const action = String(body.action || "create").trim();
 
-  // Daftar akun pembaca baru (Email, Username, Kata Sandi) & kunci baris otomatis
+  // Daftar akun pembaca baru (Email, Username, Kata Sandi) & kunci sheet otomatis
   if (action === "register") {
     const lock = LockService.getScriptLock();
     lock.waitLock(8000);
@@ -373,18 +447,19 @@ function doPost(e) {
         salt,
         createdAt
       ]);
-      lockAccountsRows_(accountSheet);
+      lockProtectedSheet_(accountSheet, "KB_ACCOUNTS_LOCK", 6, true);
 
       return jsonResponse_({
         ok: true,
-        user: { id: accId, email, username }
+        user: { id: accId, email, username },
+        progress: { unlocked: [], read: [] }
       });
     } finally {
       lock.releaseLock();
     }
   }
 
-  // Masuk akun menggunakan Email atau Username + Kata Sandi
+  // Masuk akun menggunakan Email atau Username + Kata Sandi (sekalian kirim progres baca)
   if (action === "login") {
     const identifier = String(body.identifier || "").trim().toLowerCase();
     const password = String(body.password || "");
@@ -402,9 +477,11 @@ function doPost(e) {
 
       if (rowEmail.toLowerCase() === identifier || rowUser.toLowerCase() === identifier) {
         if (hashPassword_(password, rowSalt) === rowHash) {
+          const prog = getUserProgress_(progressSheet, rowId);
           return jsonResponse_({
             ok: true,
-            user: { id: rowId, email: rowEmail, username: rowUser }
+            user: { id: rowId, email: rowEmail, username: rowUser },
+            progress: { unlocked: prog.unlocked, read: prog.read }
           });
         }
         return jsonResponse_({ ok: false, error: "Kata sandi salah." });
@@ -412,6 +489,96 @@ function doPost(e) {
     }
 
     return jsonResponse_({ ok: false, error: "Akun tidak ditemukan." });
+  }
+
+  // Hapus akun permanen (verifikasi userId + kata sandi)
+  if (action === "deleteAccount") {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(8000);
+    try {
+      const userId = String(body.userId || "").trim();
+      const password = String(body.password || "");
+      if (!userId || !password) {
+        return jsonResponse_({ ok: false, error: "Kata sandi wajib diisi untuk menghapus akun." });
+      }
+
+      const rows = accountSheet.getDataRange().getValues();
+      let deleted = false;
+      for (let i = 1; i < rows.length; i++) {
+        const rowId = String(rows[i][0] || "").trim();
+        const rowHash = String(rows[i][3] || "").trim();
+        const rowSalt = String(rows[i][4] || "").trim();
+        if (rowId === userId) {
+          if (hashPassword_(password, rowSalt) !== rowHash) {
+            return jsonResponse_({ ok: false, error: "Kata sandi salah. Akun batal dihapus." });
+          }
+          accountSheet.deleteRow(i + 1);
+          deleted = true;
+          break;
+        }
+      }
+
+      if (!deleted) {
+        return jsonResponse_({ ok: false, error: "Akun tidak ditemukan." });
+      }
+
+      // Bersihkan progres milik akun tersebut
+      const pRows = progressSheet.getDataRange().getValues();
+      for (let r = pRows.length; r >= 2; r--) {
+        if (String(pRows[r - 1][0] || "").trim() === userId) {
+          progressSheet.deleteRow(r);
+        }
+      }
+
+      lockProtectedSheet_(accountSheet, "KB_ACCOUNTS_LOCK", 6, true);
+      return jsonResponse_({ ok: true, deleted: true });
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  // Ambil progres bab terbuka & terbaca milik akun
+  if (action === "getProgress") {
+    const userId = String(body.userId || "").trim();
+    if (!userId) return jsonResponse_({ ok: false, error: "userId wajib diisi." });
+    const prog = getUserProgress_(progressSheet, userId);
+    return jsonResponse_({ ok: true, progress: { unlocked: prog.unlocked, read: prog.read } });
+  }
+
+  // Simpan / gabungkan progres bab terbuka & terbaca milik akun (1 baris per akun)
+  if (action === "saveProgress") {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(8000);
+    try {
+      const userId = String(body.userId || "").trim();
+      if (!userId) return jsonResponse_({ ok: false, error: "userId wajib diisi." });
+
+      const existing = getUserProgress_(progressSheet, userId);
+      const mergedUnlocked = mergeProgressLists_(existing.unlocked, body.unlocked, 1000);
+      const mergedRead = mergeProgressLists_(existing.read, body.read, 1500);
+      const nowIso = new Date().toISOString();
+
+      if (existing.rowIndex > 0) {
+        progressSheet.getRange(existing.rowIndex, 2, 1, 3).setValues([
+          [JSON.stringify(mergedUnlocked), JSON.stringify(mergedRead), nowIso]
+        ]);
+      } else {
+        progressSheet.appendRow([
+          sanitizeSheetCell_(userId, 60),
+          JSON.stringify(mergedUnlocked),
+          JSON.stringify(mergedRead),
+          nowIso
+        ]);
+      }
+      lockProtectedSheet_(progressSheet, "KB_PROGRESS_LOCK", 4, true);
+
+      return jsonResponse_({
+        ok: true,
+        progress: { unlocked: mergedUnlocked, read: mergedRead }
+      });
+    } finally {
+      lock.releaseLock();
+    }
   }
 
   // Catat pembaca bab unik (1 orang = 1 hitungan per novel)

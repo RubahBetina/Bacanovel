@@ -639,13 +639,17 @@
     let authModalTab = "login";
     let authSubmitting = false;
     let authErrorMessage = "";
+    let authInfoMessage = "";
     let authShowPassword = false;
+    let authShowDeleteConfirm = false;
+    let progressSyncTimer = null;
     let authFormDraft = {
       loginIdentifier: "",
       loginPassword: "",
       regEmail: "",
       regUsername: "",
-      regPassword: ""
+      regPassword: "",
+      deletePassword: ""
     };
     let randomPopupNovelId = "";
 
@@ -831,17 +835,31 @@
         if (currentUser && currentUser.username) {
           sideBox.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-xs font-extrabold truncate">@${escapeHtml(currentUser.username)}</div>
-                <div class="text-[10px] text-[var(--pastel-muted)] truncate">${escapeHtml(currentUser.email || "")}</div>
-              </div>
               <button
                 type="button"
-                onclick="logoutAccount()"
-                class="px-2.5 py-1 rounded-lg bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold shrink-0 cursor-pointer"
+                onclick="toggleMobileMenu(false); openAuthModal('login');"
+                class="min-w-0 text-left cursor-pointer group"
+                title="Kelola Akun"
               >
-                Keluar
+                <div class="text-xs font-extrabold truncate group-hover:text-[var(--pastel-accent)]">@${escapeHtml(currentUser.username)}</div>
+                <div class="text-[10px] text-[var(--pastel-muted)] truncate">${escapeHtml(currentUser.email || "")}</div>
               </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onclick="toggleMobileMenu(false); openAuthModal('login');"
+                  class="px-2 py-1 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[11px] font-bold cursor-pointer"
+                >
+                  Akun
+                </button>
+                <button
+                  type="button"
+                  onclick="logoutAccount()"
+                  class="px-2 py-1 rounded-lg bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold cursor-pointer"
+                >
+                  Keluar
+                </button>
+              </div>
             </div>
           `;
         } else {
@@ -867,7 +885,8 @@
         loginPassword: "",
         regEmail: "",
         regUsername: "",
-        regPassword: ""
+        regPassword: "",
+        deletePassword: ""
       };
     }
 
@@ -877,11 +896,13 @@
       const regEmailEl = document.getElementById("authRegEmail");
       const regUserEl = document.getElementById("authRegUsername");
       const regPwEl = document.getElementById("authRegPassword");
+      const delPwEl = document.getElementById("authDeletePassword");
       if (loginIdEl) authFormDraft.loginIdentifier = loginIdEl.value || "";
       if (loginPwEl) authFormDraft.loginPassword = loginPwEl.value || "";
       if (regEmailEl) authFormDraft.regEmail = regEmailEl.value || "";
       if (regUserEl) authFormDraft.regUsername = regUserEl.value || "";
       if (regPwEl) authFormDraft.regPassword = regPwEl.value || "";
+      if (delPwEl) authFormDraft.deletePassword = delPwEl.value || "";
     }
 
     function getEyeIconSvg(visible) {
@@ -899,6 +920,7 @@
         inputEl.type = authShowPassword ? "text" : "password";
         if (inputId === "authRegPassword") authFormDraft.regPassword = val;
         if (inputId === "authLoginPassword") authFormDraft.loginPassword = val;
+        if (inputId === "authDeletePassword") authFormDraft.deletePassword = val;
       }
       if (btnEl) {
         btnEl.innerHTML = getEyeIconSvg(authShowPassword);
@@ -915,7 +937,9 @@
         authModalTab = tab;
       }
       authErrorMessage = "";
+      authInfoMessage = "";
       authShowPassword = false;
+      authShowDeleteConfirm = false;
       resetAuthFormDraft();
       renderAuthModalBody();
       modal.classList.remove("hidden");
@@ -929,8 +953,10 @@
         modal.classList.remove("flex");
       }
       authErrorMessage = "";
+      authInfoMessage = "";
       authSubmitting = false;
       authShowPassword = false;
+      authShowDeleteConfirm = false;
       resetAuthFormDraft();
     }
 
@@ -951,21 +977,89 @@
 
       if (currentUser && currentUser.username) {
         if (titleEl) titleEl.textContent = "Akun Saya";
-        if (subEl) subEl.textContent = "Tercatat & terlindungi di KertasBiru";
+        if (subEl) subEl.textContent = "Tercatat & tersinkron ke akun KertasBiru";
+        const eyeLabel = authShowPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
         body.innerHTML = `
+          ${
+            authInfoMessage
+              ? `<div class="mb-3 p-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">${escapeHtml(authInfoMessage)}</div>`
+              : ""
+          }
+          ${
+            authErrorMessage
+              ? `<div class="mb-3 p-2.5 rounded-xl bg-rose-500/12 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">${escapeHtml(authErrorMessage)}</div>`
+              : ""
+          }
           <div class="p-4 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)] mb-4 space-y-1">
             <div class="text-xs text-[var(--pastel-muted)]">Username (dipakai otomatis di komentar)</div>
             <div class="text-sm font-extrabold">@${escapeHtml(currentUser.username)}</div>
             <div class="text-xs text-[var(--pastel-muted)] pt-1">Email</div>
             <div class="text-xs font-semibold">${escapeHtml(currentUser.email || "-")}</div>
+            <div class="text-[11px] text-[var(--pastel-muted)] pt-2">
+              Bab terbuka &amp; riwayat bacaan ikut tersimpan ke akun ini.
+            </div>
           </div>
-          <button
-            type="button"
-            onclick="logoutAccount()"
-            class="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold cursor-pointer"
-          >
-            Keluar dari Akun
-          </button>
+
+          <div class="space-y-2.5">
+            <button
+              type="button"
+              onclick="logoutAccount()"
+              class="w-full py-2.5 rounded-xl bg-[var(--pastel-soft)] hover:opacity-90 border border-[var(--pastel-border)] text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              Keluar dari Akun
+            </button>
+
+            ${
+              !authShowDeleteConfirm
+                ? `<button
+                    type="button"
+                    onclick="authShowDeleteConfirm = true; authErrorMessage = ''; renderAuthModalBody();"
+                    class="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs sm:text-sm font-bold cursor-pointer"
+                  >
+                    Hapus Akun Permanen
+                  </button>`
+                : `<form onsubmit="submitDeleteAccount(event)" class="p-3.5 rounded-xl bg-rose-500/8 border border-rose-500/30 space-y-2.5">
+                    <p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      Menghapus akun akan menghapus data login dan progres akun secara permanen. Masukkan kata sandi untuk konfirmasi:
+                    </p>
+                    <div class="relative">
+                      <input
+                        id="authDeletePassword"
+                        type="${authShowPassword ? "text" : "password"}"
+                        required
+                        value="${escapeHtml(authFormDraft.deletePassword)}"
+                        placeholder="Masukkan kata sandi akun"
+                        class="w-full px-3 py-2 pr-11 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-xs sm:text-sm"
+                      />
+                      <button
+                        type="button"
+                        onclick="toggleAuthPasswordVisibility('authDeletePassword', this)"
+                        aria-label="${eyeLabel}"
+                        title="${eyeLabel}"
+                        class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[var(--pastel-muted)] hover:text-[var(--pastel-accent)] cursor-pointer"
+                      >
+                        ${getEyeIconSvg(authShowPassword)}
+                      </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onclick="authShowDeleteConfirm = false; authErrorMessage = ''; authFormDraft.deletePassword = ''; renderAuthModalBody();"
+                        class="py-2 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        ${authSubmitting ? "disabled" : ""}
+                        class="py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        ${authSubmitting ? "Menghapus..." : "Ya, Hapus Akun"}
+                      </button>
+                    </div>
+                  </form>`
+            }
+          </div>
         `;
         return;
       }
@@ -994,6 +1088,12 @@
             Daftar Akun
           </button>
         </div>
+
+        ${
+          authInfoMessage
+            ? `<div class="mb-3 p-2.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">${escapeHtml(authInfoMessage)}</div>`
+            : ""
+        }
 
         ${
           authErrorMessage
@@ -1106,6 +1206,128 @@
       renderView();
     }
 
+    function mergeAccountProgress(progress) {
+      if (!progress || typeof progress !== "object") return false;
+      let changed = false;
+
+      if (Array.isArray(progress.unlocked)) {
+        for (const id of progress.unlocked) {
+          const val = String(id || "").trim();
+          if (val && !unlockedChapters.includes(val)) {
+            unlockedChapters.push(val);
+            changed = true;
+          }
+        }
+        if (changed) {
+          unlockedChapters = unlockedChapters.slice(-1000);
+          try {
+            localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
+          } catch (_err) {}
+        }
+      }
+
+      let readChanged = false;
+      if (Array.isArray(progress.read)) {
+        for (const id of progress.read) {
+          const val = String(id || "").trim();
+          if (val && !readChapterIds.includes(val)) {
+            readChapterIds.push(val);
+            readChanged = true;
+          }
+        }
+        if (readChanged) {
+          readChapterIds = readChapterIds.slice(-1500);
+          try {
+            localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify(readChapterIds));
+          } catch (_err) {}
+        }
+      }
+
+      return changed || readChanged;
+    }
+
+    function scheduleSyncAccountProgress() {
+      if (!(currentUser && currentUser.id && authUserToken)) return;
+      if (progressSyncTimer) clearTimeout(progressSyncTimer);
+      progressSyncTimer = setTimeout(async () => {
+        if (!(currentUser && currentUser.id && authUserToken)) return;
+        try {
+          const res = await callAuthApi({
+            action: "saveProgress",
+            userId: currentUser.id,
+            userToken: authUserToken,
+            unlocked: unlockedChapters.slice(-1000),
+            read: readChapterIds.slice(-1500)
+          });
+          if (res && res.ok && res.progress) {
+            if (mergeAccountProgress(res.progress)) {
+              renderView();
+            }
+          }
+        } catch (_err) {}
+      }, 1200);
+    }
+
+    async function syncAccountProgressOnLoad() {
+      if (!(currentUser && currentUser.id && authUserToken)) return;
+      try {
+        const res = await callAuthApi({
+          action: "getProgress",
+          userId: currentUser.id,
+          userToken: authUserToken
+        });
+        if (res && res.ok && res.progress) {
+          if (mergeAccountProgress(res.progress)) {
+            renderView();
+          }
+        }
+      } catch (_err) {}
+    }
+
+    async function submitDeleteAccount(event) {
+      event.preventDefault();
+      if (authSubmitting || !(currentUser && currentUser.id && authUserToken)) return;
+      captureAuthFormDraft();
+      const password = String(authFormDraft.deletePassword || "");
+      if (!password) {
+        authErrorMessage = "Kata sandi wajib diisi untuk menghapus akun.";
+        renderAuthModalBody();
+        return;
+      }
+
+      authSubmitting = true;
+      authErrorMessage = "";
+      renderAuthModalBody();
+
+      try {
+        const data = await callAuthApi({
+          action: "deleteAccount",
+          userId: currentUser.id,
+          userToken: authUserToken,
+          password
+        });
+        if (!data || !data.ok) {
+          authErrorMessage = (data && data.error) || "Gagal menghapus akun.";
+          authSubmitting = false;
+          renderAuthModalBody();
+          return;
+        }
+        saveAuthSession(null, "");
+        chapterSecureCache.clear();
+        authSubmitting = false;
+        authShowDeleteConfirm = false;
+        authModalTab = "login";
+        resetAuthFormDraft();
+        authInfoMessage = "Akun kamu berhasil dihapus secara permanen.";
+        renderAuthModalBody();
+        renderView();
+      } catch (_err) {
+        authErrorMessage = "Gagal terhubung ke server. Coba beberapa saat lagi.";
+        authSubmitting = false;
+        renderAuthModalBody();
+      }
+    }
+
     async function submitAuthRegister(event) {
       event.preventDefault();
       if (authSubmitting) return;
@@ -1116,6 +1338,7 @@
 
       authSubmitting = true;
       authErrorMessage = "";
+      authInfoMessage = "";
       renderAuthModalBody();
 
       try {
@@ -1127,6 +1350,9 @@
           return;
         }
         saveAuthSession(data.user, data.userToken || ("static_" + data.user.id));
+        if (unlockedChapters.length || readChapterIds.length) {
+          scheduleSyncAccountProgress();
+        }
         authSubmitting = false;
         closeAuthModal();
         onAuthSuccessRefreshView();
@@ -1146,6 +1372,7 @@
 
       authSubmitting = true;
       authErrorMessage = "";
+      authInfoMessage = "";
       renderAuthModalBody();
 
       try {
@@ -1157,6 +1384,12 @@
           return;
         }
         saveAuthSession(data.user, data.userToken || ("static_" + data.user.id));
+        if (data.progress) {
+          mergeAccountProgress(data.progress);
+        }
+        if (unlockedChapters.length || readChapterIds.length) {
+          scheduleSyncAccountProgress();
+        }
         authSubmitting = false;
         closeAuthModal();
         onAuthSuccessRefreshView();
@@ -1476,6 +1709,7 @@
         try {
           localStorage.setItem(STORAGE_KEYS.readChapters, JSON.stringify(readChapterIds.slice(-1500)));
         } catch (_err) {}
+        scheduleSyncAccountProgress();
       }
       let notifChanged = false;
       if (!notifReadIds.includes(chapterId)) {
@@ -1676,6 +1910,7 @@
         try {
           localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
         } catch (_err) {}
+        scheduleSyncAccountProgress();
       }
       if (activeNovelId) {
         trackChapterRead(activeNovelId);
@@ -5480,6 +5715,7 @@
       parsePendingDeepLinkFromUrl();
       loadSavedState();
       syncAuthUI();
+      syncAccountProgressOnLoad();
       applyConfiguredAdSlots();
       prefetchSponsorUrls();
       updateNotifBadge();
