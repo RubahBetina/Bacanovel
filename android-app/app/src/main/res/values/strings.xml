@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">KertasBiru</string>
+    <string name="app_name">Kertas Biru</string>
     <string name="kertasbiru_url">https://bacanovel.vercel.app</string>
     <string name="unity_game_id">800534614</string>
     <string name="unity_ad_unit_id">BP_Rewarded_Android</string>
