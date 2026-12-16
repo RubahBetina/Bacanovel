@@ -576,7 +576,9 @@
     let unlockedChapters = [];
     let unlockingChapterId = null;
     let unlockCountdown = 0;
+    let unlockDeadlineMs = 0;
     let unlockTimer = null;
+    const sponsorPrefetchCache = new Map();
     let hasShownRandomNovelPopup = false;
     let commentsMap = {};
     let clientToken = "";
@@ -664,24 +666,44 @@
         .replace(/'/g, "&#39;");
     }
 
+    async function prefetchSponsorUrl(slotIndex) {
+      const slotKey = String(Math.abs(Number(slotIndex) || 0));
+      const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
+      const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
+      if (proto === "file:" || host.endsWith("github.io")) return;
+      try {
+        const res = await fetch(`/api/rec?s=${encodeURIComponent(slotKey)}&format=json`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && typeof data.url === "string" && /^https?:\/\//i.test(data.url)) {
+          sponsorPrefetchCache.set(slotKey, data.url.trim());
+          applyConfiguredAdSlots();
+        }
+      } catch (_err) {}
+    }
+
+    function prefetchSponsorUrls() {
+      prefetchSponsorUrl(0);
+      prefetchSponsorUrl(1);
+    }
+
     function getSponsorUrl(slotIndex) {
-      const slot = encodeURIComponent(String(slotIndex || 0));
+      const slotNum = Math.abs(Number(slotIndex) || 0);
+      const slotKey = String(slotNum);
+      const cachedUrl = sponsorPrefetchCache.get(slotKey) || sponsorPrefetchCache.get("0");
+      if (cachedUrl && /^https?:\/\//i.test(cachedUrl)) {
+        return cachedUrl;
+      }
+
+      if (DIRECT_AD_LINKS && DIRECT_AD_LINKS.length) {
+        return DIRECT_AD_LINKS[slotNum % DIRECT_AD_LINKS.length];
+      }
+
       const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
       const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
       const isStaticHost = proto === "file:" || host.endsWith("github.io");
-
       if (!isStaticHost) {
-        return `/api/rec?s=${slot}`;
-      }
-
-      const endpoint = String(ADS_ENDPOINT_URL || "").trim();
-      if (endpoint) {
-        const sep = endpoint.includes("?") ? "&" : "?";
-        return `${endpoint}${sep}action=goAd&slot=${slot}`;
-      }
-      if (DIRECT_AD_LINKS && DIRECT_AD_LINKS.length) {
-        const idx = Math.abs(Number(slotIndex) || 0) % DIRECT_AD_LINKS.length;
-        return DIRECT_AD_LINKS[idx];
+        return `/api/rec?s=${encodeURIComponent(slotKey)}`;
       }
       return "#";
     }
@@ -1626,6 +1648,43 @@
       return getSponsorUrl(Number(chapter && chapter.order) || 0);
     }
 
+    function completeChapterUnlock(chapterId) {
+      if (!chapterId) return;
+      if (unlockTimer) {
+        clearInterval(unlockTimer);
+        unlockTimer = null;
+      }
+      unlockingChapterId = null;
+      unlockCountdown = 0;
+      unlockDeadlineMs = 0;
+      if (!unlockedChapters.includes(chapterId)) {
+        unlockedChapters.push(chapterId);
+        try {
+          localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
+        } catch (_err) {}
+      }
+      if (activeNovelId) {
+        trackChapterRead(activeNovelId);
+      }
+      markChapterAsRead(chapterId);
+      fetchSecureChapterContent(chapterId);
+      prefetchSponsorUrl(Math.floor(Math.random() * 4));
+    }
+
+    function checkPendingChapterUnlock() {
+      if (!unlockingChapterId || !unlockDeadlineMs) return;
+      const remainingMs = unlockDeadlineMs - Date.now();
+      if (remainingMs <= 0) {
+        completeChapterUnlock(unlockingChapterId);
+      } else {
+        const nextSec = Math.max(1, Math.ceil(remainingMs / 1000));
+        if (nextSec !== unlockCountdown) {
+          unlockCountdown = nextSec;
+          renderView();
+        }
+      }
+    }
+
     function startChapterUnlock(chapterId) {
       if (!chapterId) return;
       if (unlockTimer) {
@@ -1633,31 +1692,13 @@
         unlockTimer = null;
       }
       unlockingChapterId = chapterId;
+      unlockDeadlineMs = Date.now() + 3000;
       unlockCountdown = 3;
       renderView();
 
       unlockTimer = setInterval(() => {
-        unlockCountdown -= 1;
-        if (unlockCountdown <= 0) {
-          clearInterval(unlockTimer);
-          unlockTimer = null;
-          unlockingChapterId = null;
-          unlockCountdown = 0;
-          if (!unlockedChapters.includes(chapterId)) {
-            unlockedChapters.push(chapterId);
-            try {
-              localStorage.setItem(STORAGE_KEYS.unlockedChapters, JSON.stringify(unlockedChapters));
-            } catch (_err) {}
-          }
-          if (activeNovelId) {
-            trackChapterRead(activeNovelId);
-          }
-          markChapterAsRead(chapterId);
-          fetchSecureChapterContent(chapterId);
-        } else {
-          renderView();
-        }
-      }, 1000);
+        checkPendingChapterUnlock();
+      }, 400);
     }
 
     function handleHeaderSearch(val) {
@@ -5350,12 +5391,18 @@
       syncPwaInstallUI();
     }
 
+    window.addEventListener("focus", checkPendingChapterUnlock);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkPendingChapterUnlock();
+    });
+
     window.addEventListener("DOMContentLoaded", () => {
       initContentProtection();
       parsePendingDeepLinkFromUrl();
       loadSavedState();
       syncAuthUI();
       applyConfiguredAdSlots();
+      prefetchSponsorUrls();
       updateNotifBadge();
       renderView();
       updateScrollToTopVisibility();

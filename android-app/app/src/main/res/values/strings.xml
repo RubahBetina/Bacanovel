@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">KertasBiru</string>
-    <!-- Ganti dengan URL Vercel / domain aktif website KertasBiru milikmu -->
-    <string name="kertasbiru_url">https://kertasbiru.vercel.app</string>
+    <string name="kertasbiru_url">https://bacanovel.vercel.app</string>
 </resources>

@@ -77,19 +77,27 @@ async function handleSponsorRedirect(req, res) {
   const endpoint = String(process.env.ADS_ENDPOINT_URL || DEFAULT_ADS_ENDPOINT).trim();
   const rawSlot = (req.query && (req.query.s ?? req.query.slot)) || 0;
   const slot = Math.abs(Number(rawSlot) || 0);
+  const wantJson = String((req.query && (req.query.format ?? req.query.json)) || "") === "1" ||
+    String((req.query && req.query.format) || "").toLowerCase() === "json";
   let targetUrl = "";
 
   if (endpoint) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1800) : null;
     try {
       const sep = endpoint.includes("?") ? "&" : "?";
       const upstream = await fetch(`${endpoint}${sep}action=goAd`, {
-        headers: { Accept: "text/html,application/json" }
+        headers: { Accept: "text/html,application/json" },
+        signal: controller ? controller.signal : undefined
       });
       if (upstream.ok) {
         const body = await upstream.text();
         targetUrl = extractAdUrlFromAppsScriptBody(body);
       }
-    } catch (_err) {}
+    } catch (_err) {
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
@@ -97,6 +105,9 @@ async function handleSponsorRedirect(req, res) {
   }
 
   res.setHeader("Cache-Control", "no-store");
+  if (wantJson) {
+    return res.status(200).json({ ok: true, url: targetUrl });
+  }
   return res.redirect(302, targetUrl);
 }
 

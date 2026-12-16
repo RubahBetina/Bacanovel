@@ -6,6 +6,6 @@ Folder ini berisi proyek Android Studio siap build untuk membungkus website Kert
 > TWA standar membuka halaman di dalam proses Google Chrome sehingga `FLAG_SECURE` hanya berlaku di layar pembuka, bukan di isi bab. Karena itu proyek ini memakai `WebView` di dalam `MainActivity` milik aplikasi sendiri supaya `WindowManager.LayoutParams.FLAG_SECURE` benar-benar melindungi seluruh halaman baca.
 
 ## Cara Build APK di Android Studio
-1. Buka `app/src/main/res/values/strings.xml` dan ganti nilai `kertasbiru_url` dengan URL Vercel atau domain aktif KertasBiru kamu.
+1. Domain `https://bacanovel.vercel.app` sudah terpasang otomatis di `app/src/main/res/values/strings.xml` (bisa diubah kapan saja kalau nanti ganti domain).
 2. Buka folder `android-app` menggunakan **Android Studio**.
 3. Tunggu Gradle sync selesai, lalu klik **Build > Build Bundle(s) / APK(s) > Build APK(s)**.

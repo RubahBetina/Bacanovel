@@ -145,6 +145,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openExternalUrl(Uri uri) {
+        if (uri == null) return;
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+        if (scheme.equals("http") || scheme.equals("https")) {
+            Intent intent = new Intent(this, AdViewerActivity.class);
+            intent.putExtra(AdViewerActivity.EXTRA_AD_URL, uri.toString());
+            startActivity(intent);
+            return;
+        }
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             startActivity(intent);
