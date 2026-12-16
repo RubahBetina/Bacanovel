@@ -431,7 +431,7 @@
     class="hidden fixed bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white shadow-lg"
   >
     <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-    <span>Mode Offline — Menggunakan data tersimpan</span>
+    <span id="offlineIndicatorText">Mode Offline — Menggunakan data tersimpan</span>
   </div>
 
   <!-- Modal Panduan Install Aplikasi (iOS Safari / Manual Browser) -->
@@ -552,7 +552,8 @@
       readNovels: "kertasbiru_read_novels_v1",
       readCountsCache: "kertasbiru_read_counts_v1",
       authUser: "kertasbiru_auth_user_v1",
-      authToken: "kertasbiru_auth_token_v1"
+      authToken: "kertasbiru_auth_token_v1",
+      cachedFeed: "kertasbiru_cached_feed_v1"
     };
     const DEFAULT_GENRES = [
       "Romance",
@@ -633,6 +634,9 @@
     let chapterLoadingId = "";
     let chapterErrorMessage = "";
     let lastCanvasRenderWidth = 0;
+    let isFeedLoading = true;
+    let feedLoadError = false;
+    let isUsingOfflineCache = false;
 
     let currentUser = null;
     let authUserToken = "";
@@ -716,9 +720,8 @@
     function applyConfiguredAdSlots() {
       try {
         const footerSlot = document.getElementById("partnerFeatureBox");
-        if (footerSlot && hasAndroidRewardedBridge()) {
-          footerSlot.classList.add("hidden");
-          return;
+        if (footerSlot) {
+          footerSlot.classList.remove("hidden");
         }
         if (footerSlot && RUNTIME_ENV.AD_ABOVE_FOOTER_HTML) {
           footerSlot.innerHTML = RUNTIME_ENV.AD_ABOVE_FOOTER_HTML;
@@ -1842,7 +1845,10 @@
         }
       } catch (_err) {
         chapterLoadingId = "";
-        chapterErrorMessage = "Isi bab gagal dimuat. Periksa koneksi lalu coba muat ulang.";
+        const offline = !isNetworkOnline();
+        chapterErrorMessage = offline
+          ? "Kamu sedang dalam mode offline. Hubungkan ke internet untuk membuka isi bab ini."
+          : "Isi bab gagal dimuat. Periksa koneksi lalu coba muat ulang.";
         if (currentView === "reader" && activeChapterId === chapterId) {
           renderView();
         }
@@ -1883,12 +1889,28 @@
       return Boolean(chapter && chapter.isLocked && !unlockedChapters.includes(chapter.id));
     }
 
+    function isRunningInAndroidApk() {
+      try {
+        const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+        return Boolean(
+          (typeof window !== "undefined" && window.KertasBiruAndroid) ||
+            /KertasBiruAPK/i.test(ua)
+        );
+      } catch (_err) {
+        return false;
+      }
+    }
+
     function hasAndroidRewardedBridge() {
       return (
         typeof window !== "undefined" &&
         window.KertasBiruAndroid &&
         typeof window.KertasBiruAndroid.showRewardedAd === "function"
       );
+    }
+
+    function isNetworkOnline() {
+      return typeof navigator === "undefined" ? true : navigator.onLine !== false;
     }
 
     function getChapterSponsorUrl(chapter) {
@@ -2019,6 +2041,7 @@
         localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarks));
       } catch (_err) {}
       updateNotifBadge();
+      syncWatchStateToAndroid();
       if (notifPanelOpen) {
         renderNotifPanel();
       }
@@ -2200,14 +2223,63 @@
       `;
     }
 
+    function retryLoadCatalog() {
+      isFeedLoading = true;
+      feedLoadError = false;
+      renderView();
+      loadBloggerData();
+    }
+
     function renderHeroSlideshow() {
       const slides = getPopularNovels(5);
       if (!slides.length) {
+        if (isFeedLoading) {
+          return `
+            <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 mb-5 text-center">
+              <div class="w-8 h-8 rounded-full border-2 border-[var(--pastel-accent)] border-t-transparent animate-spin mx-auto mb-3"></div>
+              <h2 class="text-base font-extrabold mb-1">Memuat Perpustakaan Novel...</h2>
+              <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">
+                Menyiapkan daftar cerita terbaru untukmu.
+              </p>
+            </div>
+          `;
+        }
+
+        const offlineNow = !isNetworkOnline();
+        if (offlineNow || feedLoadError) {
+          return `
+            <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 sm:p-8 mb-5 text-center max-w-xl mx-auto">
+              <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3l18 18M8.53 8.53a6 6 0 017.78-.54m-10.6 3.54a10 10 0 0113.86-.53M12 18h.01" />
+                </svg>
+              </div>
+              <h2 class="text-base sm:text-lg font-extrabold mb-1.5">${
+                offlineNow ? "Kamu Sedang Offline" : "Koneksi Terputus"
+              }</h2>
+              <p class="text-xs sm:text-sm text-[var(--pastel-muted)] leading-relaxed mb-4">
+                ${
+                  offlineNow
+                    ? "Tidak ada jaringan internet yang tersambung. Aktifkan Wi-Fi atau data seluler, lalu muat ulang untuk membuka daftar novel."
+                    : "Katalog novel belum dapat dimuat saat ini. Periksa koneksi internetmu lalu coba lagi."
+                }
+              </p>
+              <button
+                type="button"
+                onclick="retryLoadCatalog()"
+                class="px-5 py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+              >
+                Coba Muat Ulang
+              </button>
+            </div>
+          `;
+        }
+
         return `
           <div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 mb-5 text-center">
             <h2 class="text-base font-extrabold mb-1">Belum Ada Novel Ditampilkan</h2>
             <p class="text-xs sm:text-sm text-[var(--pastel-muted)]">
-              Pastikan feed Blogger aktif dan memiliki postingan novel.
+              Koleksi cerita akan segera tersedia di sini.
             </p>
           </div>
         `;
@@ -2385,20 +2457,10 @@
       const latestList = getLatestNovels(4);
       const popularList = getPopularNovels(9);
       const completedList = getCompletedNovels(4);
-      const belowHeroAdContent = RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
-        ? RUNTIME_ENV.AD_HOME_BELOW_HERO_HTML
-        : `
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[var(--pastel-muted)] mb-1">SPONSOR</div>
-          <p class="text-xs sm:text-sm text-[var(--pastel-muted)] mb-2.5">Rekomendasi hiburan &amp; konten pilihan pembaca hari ini.</p>
-          <a
-            href="${escapeHtml(getSponsorUrl(0))}"
-            target="_blank"
-            rel="nofollow noopener noreferrer"
-            class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold"
-          >
-            Buka Rekomendasi &rarr;
-          </a>
-        `;
+
+      if (!allNovels.length && (isFeedLoading || !isNetworkOnline() || feedLoadError)) {
+        return renderHeroSlideshow();
+      }
 
       return `
         ${renderHeroSlideshow()}
@@ -2449,10 +2511,6 @@
                   Belum ada novel terbaru.
                  </div>`
           }
-        </div>
-
-        <div class="my-6 bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-4 text-center">
-          ${belowHeroAdContent}
         </div>
 
         <div class="mb-6">
@@ -4057,7 +4115,8 @@
       };
     }
 
-    function parseBloggerEntries(entries) {
+    function parseBloggerEntries(entries, options) {
+      const fromCache = Boolean(options && options.fromCache);
       const list = Array.isArray(entries) ? entries : [];
       const parsedNovels = [];
       const parsedChapters = [];
@@ -4261,7 +4320,12 @@
 
       allNovels = parsedNovels;
       allChapters = parsedChapters;
-      kbInternetConfirmed = parsedNovels.length > 0 || parsedChapters.length > 0;
+      isFeedLoading = false;
+      kbInternetConfirmed = !fromCache && (parsedNovels.length > 0 || parsedChapters.length > 0);
+      if (!fromCache) {
+        feedLoadError = false;
+        isUsingOfflineCache = false;
+      }
 
       const combinedUpdates = [
         ...parsedNovels.map((n) => ({
@@ -4297,8 +4361,14 @@
         });
 
       feedUpdates = combinedUpdates;
-      processFeedNotifications(combinedUpdates);
+      if (!fromCache) {
+        processFeedNotifications(combinedUpdates);
+        syncWatchStateToAndroid();
+      } else {
+        updateNotifBadge();
+      }
 
+      syncOfflineIndicator();
       renderView();
       if (sideMenuOpen) {
         renderSidePanelContent();
@@ -4307,18 +4377,48 @@
         renderNotifPanel();
       }
       handlePendingDeepLink();
-      maybeShowRandomNovelPopup();
+      if (!fromCache) {
+        maybeShowRandomNovelPopup();
+      }
+    }
+
+    function saveCachedFeedEntries(entries) {
+      try {
+        if (!Array.isArray(entries) || !entries.length) return;
+        localStorage.setItem(STORAGE_KEYS.cachedFeed, JSON.stringify(entries));
+      } catch (_err) {}
+    }
+
+    function restoreCachedFeedIfNeeded() {
+      if (allNovels.length > 0) {
+        isUsingOfflineCache = true;
+        syncOfflineIndicator();
+        return true;
+      }
+      try {
+        const cached = safeJsonParse(localStorage.getItem(STORAGE_KEYS.cachedFeed), null);
+        if (Array.isArray(cached) && cached.length) {
+          isUsingOfflineCache = true;
+          parseBloggerEntries(cached, { fromCache: true });
+          return true;
+        }
+      } catch (_err) {}
+      syncOfflineIndicator();
+      return false;
     }
 
     function handleBloggerJsonp(data) {
       const entries = (data && data.feed && data.feed.entry) || [];
+      saveCachedFeedEntries(entries);
       parseBloggerEntries(entries);
     }
 
     function loadBloggerDirectFallback() {
       const baseUrl = String(BLOGGER_FEED_URL || "").replace(/\/+$/, "");
       if (!baseUrl) {
-        renderView();
+        isFeedLoading = false;
+        feedLoadError = true;
+        if (!restoreCachedFeedIfNeeded()) renderView();
         return;
       }
       const jsonpUrl = `${baseUrl}/feeds/posts/default?alt=json-in-script&max-results=100&callback=handleBloggerJsonp`;
@@ -4336,18 +4436,25 @@
             .then((res) => (res.ok ? res.json() : null))
             .then((json) => {
               if (json && json.feed && Array.isArray(json.feed.entry)) {
+                saveCachedFeedEntries(json.feed.entry);
                 parseBloggerEntries(json.feed.entry);
               } else {
-                renderView();
+                isFeedLoading = false;
+                feedLoadError = true;
+                if (!restoreCachedFeedIfNeeded()) renderView();
               }
             })
             .catch(() => {
-              renderView();
+              isFeedLoading = false;
+              feedLoadError = true;
+              if (!restoreCachedFeedIfNeeded()) renderView();
             });
         };
         document.body.appendChild(script);
       } catch (_err) {
-        renderView();
+        isFeedLoading = false;
+        feedLoadError = true;
+        if (!restoreCachedFeedIfNeeded()) renderView();
       }
     }
 
@@ -4355,6 +4462,15 @@
       const host = (typeof window !== "undefined" && window.location && window.location.hostname) || "";
       const proto = (typeof window !== "undefined" && window.location && window.location.protocol) || "";
       const isStaticHost = proto === "file:" || host.endsWith("github.io");
+
+      if (!isNetworkOnline()) {
+        isFeedLoading = false;
+        feedLoadError = true;
+        if (!restoreCachedFeedIfNeeded()) {
+          renderView();
+        }
+        return;
+      }
 
       // Di Vercel / Express, selalu muat via /api/feed agar isi bab & sumber feed tidak bocor ke publik
       if (!isStaticHost) {
@@ -4366,12 +4482,17 @@
               guardSessionToken = json.guardToken;
             }
             if (json && json.feed && Array.isArray(json.feed.entry)) {
+              saveCachedFeedEntries(json.feed.entry);
               parseBloggerEntries(json.feed.entry);
               return;
             }
           }
         } catch (_err) {}
-        renderView();
+        isFeedLoading = false;
+        feedLoadError = true;
+        if (!restoreCachedFeedIfNeeded()) {
+          renderView();
+        }
         return;
       }
 
@@ -4383,6 +4504,7 @@
           if (res.ok) {
             const json = await res.json();
             if (json && json.feed && Array.isArray(json.feed.entry)) {
+              saveCachedFeedEntries(json.feed.entry);
               parseBloggerEntries(json.feed.entry);
               return;
             }
@@ -4841,15 +4963,79 @@
             showUpdateToast(newlyAddedWebsiteItems[0], { isBookmark: false });
           }
 
-          // Notifikasi Browser: khusus untuk semua pembaharuan bab/series baru di website
+          // Notifikasi Browser / APK: untuk bab baru dari bookmark atau novel baru
           newlyAddedWebsiteItems.slice(0, 3).forEach((item) => {
-            triggerNativeUpdateNotification(item);
+            const isBm = item.type === "chapter" && bookmarks.includes(item.novelId);
+            triggerNativeUpdateNotification(item, false, isBm);
           });
         }
       }
 
       updateNotifBadge();
     }
+
+    function syncWatchStateToAndroid() {
+      try {
+        if (
+          typeof window === "undefined" ||
+          !window.KertasBiruAndroid ||
+          typeof window.KertasBiruAndroid.syncWatchState !== "function"
+        ) {
+          return;
+        }
+        const bookmarkItems = bookmarks
+          .map((id) => {
+            const n = allNovels.find((item) => item.id === id);
+            return n
+              ? {
+                  id: n.id,
+                  title: n.title || "",
+                  seriesCodes: Array.isArray(n.seriesCodes) ? n.seriesCodes : []
+                }
+              : { id: String(id), title: "", seriesCodes: [] };
+          })
+          .filter((item) => item.id);
+
+        const knownIds = Array.from(
+          new Set([
+            ...seenPostIds,
+            ...allNovels.map((n) => n.id),
+            ...allChapters.map((c) => c.id)
+          ].filter(Boolean))
+        ).slice(-600);
+
+        window.KertasBiruAndroid.syncWatchState(
+          JSON.stringify(bookmarkItems),
+          JSON.stringify(knownIds)
+        );
+      } catch (_err) {}
+    }
+
+    window.__kbAndroidNotifPerm = function (_state) {
+      if (notifPanelOpen) {
+        renderNotifPanel();
+      }
+    };
+
+    window.__kbOpenFromNotification = function (novelId, chapterId) {
+      const nId = String(novelId || "").trim();
+      const cId = String(chapterId || "").trim();
+      if (!nId && !cId) return;
+      if (!allNovels.length) {
+        pendingDeepLink = { novelId: nId, chapterId: cId };
+        return;
+      }
+      if (cId) {
+        const ch = allChapters.find((c) => c.id === cId);
+        if (ch && ch.novelId) {
+          openChapterReader(ch.novelId, ch.id);
+          return;
+        }
+      }
+      if (nId && allNovels.some((n) => n.id === nId)) {
+        openNovelDetail(nId);
+      }
+    };
 
     async function registerUpdateServiceWorker() {
       if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
@@ -4876,6 +5062,18 @@
     }
 
     async function requestBrowserNotificationPermission() {
+      if (
+        typeof window !== "undefined" &&
+        window.KertasBiruAndroid &&
+        typeof window.KertasBiruAndroid.requestNotificationPermission === "function"
+      ) {
+        try {
+          window.KertasBiruAndroid.requestNotificationPermission();
+        } catch (_err) {}
+        renderNotifPanel();
+        return;
+      }
+
       if (typeof Notification === "undefined") {
         renderNotifPanel();
         return;
@@ -4892,10 +5090,30 @@
       renderNotifPanel();
     }
 
-    async function triggerNativeUpdateNotification(item, isWelcomeSample) {
-      if (!item || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    async function triggerNativeUpdateNotification(item, isWelcomeSample, isBookmarkUpdate) {
+      if (!item) return;
 
       const title = isWelcomeSample ? `Notifikasi Aktif! ${item.ctrHeadline}` : item.ctrHeadline;
+      if (
+        typeof window !== "undefined" &&
+        window.KertasBiruAndroid &&
+        typeof window.KertasBiruAndroid.showLocalNotification === "function"
+      ) {
+        try {
+          window.KertasBiruAndroid.showLocalNotification(
+            String(item.id || ""),
+            String(title || "Update Kertas Biru"),
+            String(item.ctrBody || ""),
+            String(item.novelId || ""),
+            String(item.chapterId || ""),
+            Boolean(isBookmarkUpdate)
+          );
+          return;
+        } catch (_err) {}
+      }
+
+      if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+
       const options = {
         body: item.ctrBody,
         tag: `kb_update_${item.id}`,
@@ -5140,7 +5358,30 @@
         return;
       }
 
-      if (typeof Notification === "undefined") {
+      if (
+        typeof window !== "undefined" &&
+        window.KertasBiruAndroid &&
+        typeof window.KertasBiruAndroid.getNotificationPermissionState === "function"
+      ) {
+        let apkPerm = "prompt";
+        try {
+          apkPerm = String(window.KertasBiruAndroid.getNotificationPermissionState() || "prompt");
+        } catch (_err) {}
+
+        if (apkPerm === "granted") {
+          permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi APK aktif &mdash; info otomatis tiap ada bab bookmark atau novel baru.</div>`;
+        } else {
+          permBox.innerHTML = `
+            <button
+              type="button"
+              onclick="requestBrowserNotificationPermission()"
+              class="w-full py-2 px-3 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold cursor-pointer"
+            >
+              ${apkPerm === "denied" ? "Izinkan Notifikasi di Pengaturan APK" : "Aktifkan Notifikasi Update"}
+            </button>
+          `;
+        }
+      } else if (typeof Notification === "undefined") {
         permBox.innerHTML = `<div class="text-[11px] text-[var(--pastel-muted)]">Notifikasi browser belum didukung di perangkat ini. Kabar rilis terbaru tetap tampil di bawah.</div>`;
       } else if (Notification.permission === "granted") {
         permBox.innerHTML = `<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">Notifikasi browser aktif &mdash; info otomatis tiap ada cerita atau bab baru.</div>`;
@@ -5444,6 +5685,10 @@
 
     async function runShieldVerification(isManualRetry) {
       if (kbGateChecking) return;
+      if (!isNetworkOnline()) {
+        if (kbShieldLocked) applyReadingGateState(false, "");
+        return;
+      }
       kbGateChecking = true;
 
       const retryBtn = document.getElementById("readingAccessRetryBtn");
@@ -5566,7 +5811,7 @@
       const sideBox = document.getElementById("sidePwaInstallBox");
       const footerBtn = document.getElementById("footerPwaInstallBtn");
 
-      if (isPwaInstalled) {
+      if (isPwaInstalled || isRunningInAndroidApk()) {
         if (sideBox) sideBox.classList.add("hidden");
         if (footerBtn) footerBtn.classList.add("hidden");
         return;
@@ -5626,7 +5871,7 @@
     }
 
     async function triggerPwaInstall() {
-      if (isPwaInstalled) return;
+      if (isPwaInstalled || isRunningInAndroidApk()) return;
       if (deferredPwaPrompt) {
         try {
           await deferredPwaPrompt.prompt();
@@ -5664,13 +5909,23 @@
 
     function syncOfflineIndicator() {
       const banner = document.getElementById("offlineIndicatorBanner");
+      const textEl = document.getElementById("offlineIndicatorText");
       if (!banner) return;
-      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
-      if (isOnline) {
+      const online = isNetworkOnline();
+      if (online && !isUsingOfflineCache) {
         banner.classList.add("hidden");
-      } else {
-        banner.classList.remove("hidden");
+        return;
       }
+      if (textEl) {
+        if (!online) {
+          textEl.textContent = allNovels.length
+            ? "Mode Offline — Menampilkan data tersimpan"
+            : "Tidak Ada Internet — Periksa koneksimu";
+        } else {
+          textEl.textContent = "Koneksi Terbatas — Menampilkan data tersimpan";
+        }
+      }
+      banner.classList.remove("hidden");
     }
 
     function initPwaSupport() {
@@ -5680,6 +5935,7 @@
 
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
+        if (isRunningInAndroidApk()) return;
         deferredPwaPrompt = e;
         syncPwaInstallUI();
       });
@@ -5698,8 +5954,22 @@
         }
       } catch (_err) {}
 
-      window.addEventListener("online", syncOfflineIndicator);
-      window.addEventListener("offline", syncOfflineIndicator);
+      window.addEventListener("online", () => {
+        syncOfflineIndicator();
+        if (isUsingOfflineCache || feedLoadError || !allNovels.length) {
+          isFeedLoading = true;
+          feedLoadError = false;
+          renderView();
+          loadBloggerData();
+        }
+      });
+      window.addEventListener("offline", () => {
+        syncOfflineIndicator();
+        if (!allNovels.length) {
+          restoreCachedFeedIfNeeded();
+        }
+        renderView();
+      });
 
       syncOfflineIndicator();
       syncPwaInstallUI();

@@ -1,4 +1,4 @@
-const CACHE_NAME = "kertasbiru-shell-v1";
+const CACHE_NAME = "kertasbiru-shell-v2";
 const PRECACHE_ASSETS = [
   "/",
   "/index.html",
