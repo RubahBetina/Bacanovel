@@ -1,11 +1,13 @@
-# KertasBiru Android (`FLAG_SECURE` Anti-Screenshot)
+# KertasBiru Android (`FLAG_SECURE` + Unity Ads)
 
-Folder ini berisi proyek Android Studio siap build untuk membungkus website KertasBiru menjadi aplikasi Android (`.apk` / `.aab`) **dengan proteksi `FLAG_SECURE` asli di level sistem Android** (layar otomatis hitam/diblokir saat di-screenshot atau direkam layar).
+Proyek Android Studio siap build untuk membungkus `https://bacanovel.vercel.app` menjadi aplikasi Android (`.apk` / `.aab`) dengan:
+- **Anti-Screenshot (`FLAG_SECURE`):** Layar otomatis diblokir/hitam saat di-screenshot atau direkam layar.
+- **Iklan Video Berhadiah (`BP_Rewarded_Android`):** Terpasang **Game ID `800534614`**. Bab terkunci hanya terbuka jika video selesai ditonton penuh (`COMPLETED`), bukan di-skip.
+- **Banner Beranda (`BP_Banner_Android`):** Banner Unity muncul di halaman Home (dan otomatis tersembunyi saat membaca bab supaya nyaman), menggantikan kotak sponsor web di APK.
 
-> **Catatan Teknis (TWA vs WebView untuk `FLAG_SECURE`):**
-> TWA standar membuka halaman di dalam proses Google Chrome sehingga `FLAG_SECURE` hanya berlaku di layar pembuka, bukan di isi bab. Karena itu proyek ini memakai `WebView` di dalam `MainActivity` milik aplikasi sendiri supaya `WindowManager.LayoutParams.FLAG_SECURE` benar-benar melindungi seluruh halaman baca.
+## Catatan Pengujian Sebelum Play Store
+- Saat `Store ID` masih `Not set`, ubah sementara `unity_test_mode` menjadi `true` di `app/src/main/res/values/strings.xml` agar iklan tes Unity selalu muncul saat uji coba APK, lalu kembalikan ke `false` sebelum rilis.
 
 ## Cara Build APK di Android Studio
-1. Domain `https://bacanovel.vercel.app` sudah terpasang otomatis di `app/src/main/res/values/strings.xml` (bisa diubah kapan saja kalau nanti ganti domain).
-2. Buka folder `android-app` menggunakan **Android Studio**.
-3. Tunggu Gradle sync selesai, lalu klik **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+1. Buka folder `android-app` menggunakan **Android Studio**.
+2. Tunggu Gradle sync selesai, lalu klik **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
