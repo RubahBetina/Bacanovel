@@ -7,10 +7,21 @@ const __dirname = path.dirname(__filename);
 const distDir = path.join(__dirname, "dist");
 
 fs.mkdirSync(distDir, { recursive: true });
-fs.copyFileSync(path.join(__dirname, "index.html"), path.join(distDir, "index.html"));
-fs.copyFileSync(path.join(__dirname, "sw.js"), path.join(distDir, "sw.js"));
-fs.copyFileSync(path.join(__dirname, "ads.js"), path.join(distDir, "ads.js"));
-fs.copyFileSync(path.join(__dirname, "logo.jpg"), path.join(distDir, "logo.jpg"));
-fs.copyFileSync(path.join(__dirname, "favicon.png"), path.join(distDir, "favicon.png"));
+const staticAssets = [
+  "index.html",
+  "sw.js",
+  "ads.js",
+  "logo.jpg",
+  "favicon.png",
+  "manifest.webmanifest",
+  "pwa-192x192.png",
+  "pwa-512x512.png",
+  "pwa-maskable-512x512.png",
+  "apple-touch-icon.png"
+];
 
-console.log("Build complete: dist/index.html, dist/sw.js, dist/ads.js, dist/logo.jpg, dist/favicon.png");
+for (const asset of staticAssets) {
+  fs.copyFileSync(path.join(__dirname, asset), path.join(distDir, asset));
+}
+
+console.log(`Build complete: ${staticAssets.map((a) => `dist/${a}`).join(", ")}`);

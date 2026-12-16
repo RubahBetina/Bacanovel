@@ -116,6 +116,12 @@ app.get("/sw.js", (_req, res) => {
   return res.sendFile(path.join(__dirname, "sw.js"));
 });
 
+app.get("/manifest.webmanifest", (_req, res) => {
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  return res.sendFile(path.join(__dirname, "manifest.webmanifest"));
+});
+
 app.use(express.static(__dirname));
 
 app.use((_req, res) => {

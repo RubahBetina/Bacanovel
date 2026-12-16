@@ -4,8 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KertasBiru — Platform Baca Novel</title>
+  <meta name="description" content="Platform baca novel ringan dan nyaman dengan pembaruan bab serta daftar bacaan tersimpan." />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="KertasBiru" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="apple-touch-icon" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -225,6 +232,7 @@
     </div>
 
     <div id="sideAccountBox" class="mb-3 p-3 rounded-xl bg-[var(--pastel-bg)] border border-[var(--pastel-border)]"></div>
+    <div id="sidePwaInstallBox" class="hidden mb-3 p-3 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)]"></div>
 
     <div class="grid grid-cols-1 gap-2 mb-4">
       <button
@@ -272,6 +280,17 @@
   <footer class="bg-[var(--pastel-card)] border-t border-[var(--pastel-border)] py-5 px-4 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
     <div class="max-w-6xl mx-auto">
       <p>&copy; KertasBiru. Hak cipta dilindungi undang-undang.</p>
+      <button
+        id="footerPwaInstallBtn"
+        type="button"
+        onclick="triggerPwaInstall()"
+        class="hidden mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-[11px] font-bold text-[var(--pastel-accent)] hover:opacity-90 cursor-pointer"
+      >
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>Install Aplikasi</span>
+      </button>
     </div>
   </footer>
 
@@ -402,6 +421,46 @@
     class="hidden fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-96 z-50 translucent-modal-card border border-[var(--pastel-border)] rounded-2xl p-3.5 shadow-2xl"
   >
     <div id="updateToastBody"></div>
+  </div>
+
+  <!-- Indikator Status Offline -->
+  <div
+    id="offlineIndicatorBanner"
+    role="status"
+    aria-live="polite"
+    class="hidden fixed bottom-5 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white shadow-lg"
+  >
+    <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+    <span>Mode Offline — Menggunakan data tersimpan</span>
+  </div>
+
+  <!-- Modal Panduan Install Aplikasi (iOS Safari / Manual Browser) -->
+  <div
+    id="pwaGuideModal"
+    onclick="if (event.target === this) closePwaGuideModal();"
+    class="hidden fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[70] items-center justify-center p-4"
+  >
+    <div class="relative w-full max-w-sm bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 id="pwaGuideTitle" class="text-base font-extrabold">Install Aplikasi KertasBiru</h2>
+        <button
+          type="button"
+          onclick="closePwaGuideModal()"
+          aria-label="Tutup Panduan Install"
+          class="w-7 h-7 rounded-full bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold flex items-center justify-center cursor-pointer"
+        >
+          &times;
+        </button>
+      </div>
+      <div id="pwaGuideBody" class="text-xs sm:text-sm text-[var(--pastel-muted)] space-y-2 leading-relaxed"></div>
+      <button
+        type="button"
+        onclick="closePwaGuideModal()"
+        class="mt-4 w-full py-2.5 rounded-xl bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs sm:text-sm font-bold cursor-pointer"
+      >
+        Mengerti
+      </button>
+    </div>
   </div>
 
   <!-- Gerbang Perlindungan Anti-AdBlock (Mengunci Bacaan Sampai AdBlock Dinonaktifkan) -->
@@ -5132,6 +5191,165 @@
       }, 150);
     });
 
+    let deferredPwaPrompt = null;
+    let isPwaInstalled = false;
+    let isPwaIOS = false;
+
+    function detectPwaStandalone() {
+      try {
+        return (
+          (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+          window.navigator.standalone === true
+        );
+      } catch (_err) {
+        return false;
+      }
+    }
+
+    function syncPwaInstallUI() {
+      isPwaInstalled = detectPwaStandalone();
+      const sideBox = document.getElementById("sidePwaInstallBox");
+      const footerBtn = document.getElementById("footerPwaInstallBtn");
+
+      if (isPwaInstalled) {
+        if (sideBox) sideBox.classList.add("hidden");
+        if (footerBtn) footerBtn.classList.add("hidden");
+        return;
+      }
+
+      const btnText = deferredPwaPrompt
+        ? "Install Aplikasi"
+        : isPwaIOS
+        ? "Install di iPhone / iPad"
+        : "Pasang ke Layar Utama";
+
+      if (sideBox) {
+        sideBox.classList.remove("hidden");
+        sideBox.innerHTML = `
+          <div class="flex flex-col gap-2">
+            <div>
+              <div class="text-xs font-extrabold">Aplikasi KertasBiru</div>
+              <div class="text-[11px] text-[var(--pastel-muted)]">Baca lebih cepat langsung dari layar utama HP</div>
+            </div>
+            <button
+              type="button"
+              onclick="triggerPwaInstall()"
+              class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--pastel-accent)] hover:bg-[var(--pastel-accent-hover)] text-white text-xs font-bold cursor-pointer"
+            >
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>${escapeHtml(btnText)}</span>
+            </button>
+          </div>
+        `;
+      }
+
+      if (footerBtn) {
+        footerBtn.classList.remove("hidden");
+        const labelSpan = footerBtn.querySelector("span");
+        if (labelSpan) labelSpan.textContent = btnText;
+      }
+    }
+
+    function openPwaGuideModal(title, htmlBody) {
+      const modal = document.getElementById("pwaGuideModal");
+      const titleEl = document.getElementById("pwaGuideTitle");
+      const bodyEl = document.getElementById("pwaGuideBody");
+      if (!modal || !titleEl || !bodyEl) return;
+      titleEl.textContent = title;
+      bodyEl.innerHTML = htmlBody;
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closePwaGuideModal() {
+      const modal = document.getElementById("pwaGuideModal");
+      if (!modal) return;
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function triggerPwaInstall() {
+      if (isPwaInstalled) return;
+      if (deferredPwaPrompt) {
+        try {
+          await deferredPwaPrompt.prompt();
+          const choice = await deferredPwaPrompt.userChoice;
+          if (choice && choice.outcome === "accepted") {
+            isPwaInstalled = true;
+            deferredPwaPrompt = null;
+          }
+        } catch (_err) {}
+        syncPwaInstallUI();
+        return;
+      }
+
+      if (isPwaIOS) {
+        openPwaGuideModal(
+          "Install di iPhone / iPad",
+          `
+            <p>1. Ketuk tombol <strong>Bagikan (Share)</strong> di bilah Safari.</p>
+            <p>2. Gulir ke bawah lalu pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</p>
+            <p>3. Ketuk <strong>Tambah</strong> di pojok kanan atas.</p>
+          `
+        );
+        return;
+      }
+
+      openPwaGuideModal(
+        "Install Aplikasi KertasBiru",
+        `
+          <p>1. Buka website KertasBiru langsung di browser (Chrome / Edge / Samsung Internet).</p>
+          <p>2. Ketuk menu <strong>&#8942;</strong> di pojok kanan atas browser.</p>
+          <p>3. Pilih <strong>Install aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.</p>
+        `
+      );
+    }
+
+    function syncOfflineIndicator() {
+      const banner = document.getElementById("offlineIndicatorBanner");
+      if (!banner) return;
+      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+      if (isOnline) {
+        banner.classList.add("hidden");
+      } else {
+        banner.classList.remove("hidden");
+      }
+    }
+
+    function initPwaSupport() {
+      const ua = ((typeof navigator !== "undefined" && navigator.userAgent) || "").toLowerCase();
+      isPwaIOS = /iphone|ipad|ipod/.test(ua);
+      isPwaInstalled = detectPwaStandalone();
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPwaPrompt = e;
+        syncPwaInstallUI();
+      });
+
+      window.addEventListener("appinstalled", () => {
+        deferredPwaPrompt = null;
+        isPwaInstalled = true;
+        syncPwaInstallUI();
+        closePwaGuideModal();
+      });
+
+      try {
+        const mq = window.matchMedia && window.matchMedia("(display-mode: standalone)");
+        if (mq && typeof mq.addEventListener === "function") {
+          mq.addEventListener("change", syncPwaInstallUI);
+        }
+      } catch (_err) {}
+
+      window.addEventListener("online", syncOfflineIndicator);
+      window.addEventListener("offline", syncOfflineIndicator);
+
+      syncOfflineIndicator();
+      syncPwaInstallUI();
+    }
+
     window.addEventListener("DOMContentLoaded", () => {
       initContentProtection();
       parsePendingDeepLinkFromUrl();
@@ -5143,6 +5361,7 @@
       updateScrollToTopVisibility();
       startHeroAutoSlide();
       registerUpdateServiceWorker();
+      initPwaSupport();
       loadBloggerData();
       fetchNovelReadStats();
       startFeedPolling();
