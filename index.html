@@ -609,6 +609,15 @@
     let readChapterIds = [];
     let remoteReadCounts = {};
 
+    const LAZY_NOVEL_BATCH = 16;
+    const LAZY_CHAPTER_BATCH = 40;
+    let activeLazyNovelItems = [];
+    let activeLazyNovelRenderedCount = 0;
+    let activeLazyChapterItems = [];
+    let activeLazyChapterRenderedCount = 0;
+    let activeLazyNovelObserver = null;
+    let activeLazyChapterObserver = null;
+
     let feedUpdates = [];
     let seenPostIds = [];
     let hasSeenPostBaseline = false;
@@ -1480,7 +1489,7 @@
                 >
                   ${
                     n.cover
-                      ? `<img src="${escapeHtml(n.cover)}" alt="${escapeHtml(n.title)}" class="w-8 h-12 rounded-lg object-cover object-top shrink-0" />`
+                      ? `<img src="${escapeHtml(n.cover)}" alt="${escapeHtml(n.title)}" loading="lazy" decoding="async" class="w-8 h-12 rounded-lg object-cover object-top shrink-0" />`
                       : `<div class="w-8 h-12 rounded-lg bg-[var(--pastel-soft)] shrink-0"></div>`
                   }
                   <div class="min-w-0">
@@ -2096,6 +2105,29 @@
         .sort((a, b) => (a.publishedMs || 0) - (b.publishedMs || 0) || (b.order || 0) - (a.order || 0));
     }
 
+    function renderChapterTocRowItem(novelId, ch) {
+      const locked = isChapterLocked(ch);
+      const isRead = !locked && readChapterIds.includes(ch.id);
+      return `
+        <button
+          type="button"
+          onclick="openChapterReader('${escapeHtml(novelId)}', '${escapeHtml(ch.id)}')"
+          class="w-full px-3.5 py-2.5 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+        >
+          <span class="min-w-0 flex-1 text-xs sm:text-sm truncate ${
+            isRead
+              ? "font-medium text-slate-400 dark:text-slate-500"
+              : "font-bold text-[var(--pastel-text)]"
+          }">${escapeHtml(ch.title)}</span>
+          ${
+            locked
+              ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>`
+              : ""
+          }
+        </button>
+      `;
+    }
+
     function renderChapterTocRows(novelId, chapters) {
       const q = String(chapterSearchQuery || "").trim().toLowerCase();
       let indexed = chapters.map((ch, idx) => ({ ch, num: idx + 1 }));
@@ -2109,33 +2141,59 @@
             String(item.ch.title || "").toLowerCase().includes(q)
         );
       }
+      activeLazyChapterItems = indexed;
       if (!indexed.length) {
+        activeLazyChapterRenderedCount = 0;
         return `<div class="p-4 text-center text-xs text-[var(--pastel-muted)]">Bab tidak ditemukan.</div>`;
       }
-      return indexed
-        .map(({ ch }) => {
-          const locked = isChapterLocked(ch);
-          const isRead = !locked && readChapterIds.includes(ch.id);
-          return `
-            <button
-              type="button"
-              onclick="openChapterReader('${escapeHtml(novelId)}', '${escapeHtml(ch.id)}')"
-              class="w-full px-3.5 py-2.5 hover:bg-[var(--pastel-soft)]/70 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-            >
-              <span class="min-w-0 flex-1 text-xs sm:text-sm truncate ${
-                isRead
-                  ? "font-medium text-slate-400 dark:text-slate-500"
-                  : "font-bold text-[var(--pastel-text)]"
-              }">${escapeHtml(ch.title)}</span>
-              ${
-                locked
-                  ? `<span aria-hidden="true" class="text-xs shrink-0">&#128274;</span>`
-                  : ""
-              }
-            </button>
-          `;
-        })
-        .join("");
+      const initialSlice = indexed.slice(0, LAZY_CHAPTER_BATCH);
+      activeLazyChapterRenderedCount = initialSlice.length;
+      const remaining = indexed.length - activeLazyChapterRenderedCount;
+
+      return (
+        initialSlice.map(({ ch }) => renderChapterTocRowItem(novelId, ch)).join("") +
+        (remaining > 0
+          ? `<div id="lazyChapterSentinel" class="p-3 text-center">
+              <button
+                type="button"
+                onclick="appendMoreLazyChapters()"
+                class="px-4 py-1.5 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] text-xs font-bold text-[var(--pastel-accent)] cursor-pointer"
+              >
+                Muat Bab Berikutnya (${remaining} tersisa)
+              </button>
+             </div>`
+          : "")
+      );
+    }
+
+    function appendMoreLazyChapters() {
+      const sentinel = document.getElementById("lazyChapterSentinel");
+      if (!sentinel || !activeNovelId || !activeLazyChapterItems.length) return;
+      if (activeLazyChapterRenderedCount >= activeLazyChapterItems.length) {
+        sentinel.remove();
+        return;
+      }
+
+      const nextBatch = activeLazyChapterItems.slice(
+        activeLazyChapterRenderedCount,
+        activeLazyChapterRenderedCount + LAZY_CHAPTER_BATCH
+      );
+      if (!nextBatch.length) {
+        sentinel.remove();
+        return;
+      }
+
+      const html = nextBatch.map(({ ch }) => renderChapterTocRowItem(activeNovelId, ch)).join("");
+      sentinel.insertAdjacentHTML("beforebegin", html);
+      activeLazyChapterRenderedCount += nextBatch.length;
+
+      const remaining = activeLazyChapterItems.length - activeLazyChapterRenderedCount;
+      if (remaining <= 0) {
+        sentinel.remove();
+      } else {
+        const btn = sentinel.querySelector("button");
+        if (btn) btn.textContent = `Muat Bab Berikutnya (${remaining} tersisa)`;
+      }
     }
 
     function handleChapterSearch(val) {
@@ -2144,6 +2202,7 @@
       if (!listHost || !activeNovelId) return;
       const chapters = getChaptersForNovel(activeNovelId);
       listHost.innerHTML = renderChapterTocRows(activeNovelId, chapters);
+      setupLazyScrollObservers();
     }
 
     function toggleChapterSortOrder() {
@@ -2156,6 +2215,7 @@
       if (listHost && activeNovelId) {
         const chapters = getChaptersForNovel(activeNovelId);
         listHost.innerHTML = renderChapterTocRows(activeNovelId, chapters);
+        setupLazyScrollObservers();
       }
     }
 
@@ -2181,6 +2241,8 @@
                 ? `<img
                     src="${escapeHtml(novel.cover)}"
                     alt="${escapeHtml(novel.title)}"
+                    loading="lazy"
+                    decoding="async"
                     onclick="openNovelDetail('${escapeHtml(novel.id)}')"
                     class="w-full h-full object-cover object-top cursor-pointer block"
                    />`
@@ -2221,6 +2283,108 @@
           </div>
         </article>
       `;
+    }
+
+    function renderLazyNovelGrid(list, maxHeightClass) {
+      const items = Array.isArray(list) ? list : [];
+      activeLazyNovelItems = items;
+      const initialSlice = items.slice(0, LAZY_NOVEL_BATCH);
+      activeLazyNovelRenderedCount = initialSlice.length;
+      const remaining = items.length - activeLazyNovelRenderedCount;
+      const heightClass = maxHeightClass || "max-h-[72vh]";
+
+      return `
+        <div id="lazyNovelGridHost" class="${heightClass} overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          ${initialSlice.map(renderNovelCard).join("")}
+          ${
+            remaining > 0
+              ? `<div id="lazyNovelSentinel" class="col-span-full py-3 text-center">
+                  <button
+                    type="button"
+                    onclick="appendMoreLazyNovels()"
+                    class="px-4 py-2 rounded-xl bg-[var(--pastel-card)] border border-[var(--pastel-border)] text-xs font-bold text-[var(--pastel-accent)] cursor-pointer"
+                  >
+                    Muat Novel Lainnya (${remaining} tersisa)
+                  </button>
+                 </div>`
+              : ""
+          }
+        </div>
+      `;
+    }
+
+    function appendMoreLazyNovels() {
+      const sentinel = document.getElementById("lazyNovelSentinel");
+      if (!sentinel || !activeLazyNovelItems.length) return;
+      if (activeLazyNovelRenderedCount >= activeLazyNovelItems.length) {
+        sentinel.remove();
+        return;
+      }
+
+      const nextBatch = activeLazyNovelItems.slice(
+        activeLazyNovelRenderedCount,
+        activeLazyNovelRenderedCount + LAZY_NOVEL_BATCH
+      );
+      if (!nextBatch.length) {
+        sentinel.remove();
+        return;
+      }
+
+      sentinel.insertAdjacentHTML("beforebegin", nextBatch.map(renderNovelCard).join(""));
+      activeLazyNovelRenderedCount += nextBatch.length;
+
+      const remaining = activeLazyNovelItems.length - activeLazyNovelRenderedCount;
+      if (remaining <= 0) {
+        sentinel.remove();
+      } else {
+        const btn = sentinel.querySelector("button");
+        if (btn) btn.textContent = `Muat Novel Lainnya (${remaining} tersisa)`;
+      }
+    }
+
+    function setupLazyScrollObservers() {
+      if (activeLazyNovelObserver) {
+        try {
+          activeLazyNovelObserver.disconnect();
+        } catch (_err) {}
+        activeLazyNovelObserver = null;
+      }
+      if (activeLazyChapterObserver) {
+        try {
+          activeLazyChapterObserver.disconnect();
+        } catch (_err) {}
+        activeLazyChapterObserver = null;
+      }
+
+      if (typeof IntersectionObserver !== "function") return;
+
+      const novelSentinel = document.getElementById("lazyNovelSentinel");
+      const novelHost = document.getElementById("lazyNovelGridHost");
+      if (novelSentinel && novelHost) {
+        activeLazyNovelObserver = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              appendMoreLazyNovels();
+            }
+          },
+          { root: novelHost, rootMargin: "220px" }
+        );
+        activeLazyNovelObserver.observe(novelSentinel);
+      }
+
+      const chapSentinel = document.getElementById("lazyChapterSentinel");
+      const chapHost = document.getElementById("chapterTocList");
+      if (chapSentinel && chapHost) {
+        activeLazyChapterObserver = new IntersectionObserver(
+          (entries) => {
+            if (entries.some((e) => e.isIntersecting)) {
+              appendMoreLazyChapters();
+            }
+          },
+          { root: chapHost, rootMargin: "180px" }
+        );
+        activeLazyChapterObserver.observe(chapSentinel);
+      }
     }
 
     function retryLoadCatalog() {
@@ -2300,6 +2464,7 @@
                   ? `<img
                       src="${escapeHtml(item.cover)}"
                       alt="${escapeHtml(item.title)}"
+                      decoding="async"
                       class="w-full h-full object-cover object-top block"
                      />`
                   : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-xs font-bold text-[var(--pastel-muted)]">
@@ -2415,7 +2580,7 @@
                           <div class="relative w-16 sm:w-[70px] aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shrink-0">
                             ${
                               n.cover
-                                ? `<img src="${escapeHtml(n.cover)}" alt="${escapeHtml(n.title)}" class="w-full h-full object-cover object-top block" />`
+                                ? `<img src="${escapeHtml(n.cover)}" alt="${escapeHtml(n.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover object-top block" />`
                                 : `<div class="w-full h-full flex items-center justify-center p-1 text-center text-[10px] font-bold text-[var(--pastel-muted)]">${escapeHtml(n.title)}</div>`
                             }
                             ${renderPopularRankBadge(rank)}
@@ -2480,9 +2645,7 @@
                 </div>
                 ${
                   searchResults.length
-                    ? `<div class="max-h-[70vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                        ${searchResults.map(renderNovelCard).join("")}
-                       </div>`
+                    ? renderLazyNovelGrid(searchResults, "max-h-[70vh]")
                     : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-6 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                         Novel tidak ditemukan.
                        </div>`
@@ -2572,9 +2735,7 @@
         </div>
         ${
           list.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${list.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(list, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Belum ada novel terpopuler.
                </div>`
@@ -2597,9 +2758,7 @@
         </div>
         ${
           list.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${list.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(list, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Belum ada novel terbaru.
                </div>`
@@ -2622,9 +2781,7 @@
         </div>
         ${
           list.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${list.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(list, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Belum ada novel berlabel Tamat.
                </div>`
@@ -2691,9 +2848,7 @@
 
         ${
           list.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${list.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(list, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Tidak ada novel yang cocok.
                </div>`
@@ -2749,9 +2904,7 @@
 
         ${
           filtered.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${filtered.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(filtered, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Belum ada novel untuk genre ini.
                </div>`
@@ -2769,9 +2922,7 @@
 
         ${
           savedNovels.length
-            ? `<div class="max-h-[72vh] overflow-y-auto pr-1 grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                ${savedNovels.map(renderNovelCard).join("")}
-               </div>`
+            ? renderLazyNovelGrid(savedNovels, "max-h-[72vh]")
             : `<div class="bg-[var(--pastel-card)] border border-[var(--pastel-border)] rounded-2xl p-8 text-center text-xs sm:text-sm text-[var(--pastel-muted)]">
                 Belum ada novel yang di-bookmark.
                </div>`
@@ -3426,7 +3577,7 @@
             <div class="aspect-[3/4] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)]">
               ${
                 novel.cover
-                  ? `<img src="${escapeHtml(novel.cover)}" alt="${escapeHtml(novel.title)}" class="w-full h-full object-cover object-top block" />`
+                  ? `<img src="${escapeHtml(novel.cover)}" alt="${escapeHtml(novel.title)}" decoding="async" class="w-full h-full object-cover object-top block" />`
                   : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-xs font-bold text-[var(--pastel-muted)]">${escapeHtml(novel.title)}</div>`
               }
             </div>
@@ -3993,6 +4144,8 @@
         host.innerHTML = renderHomeView();
       }
 
+      setupLazyScrollObservers();
+
       if (
         typeof window !== "undefined" &&
         window.KertasBiruAndroid &&
@@ -4546,7 +4699,7 @@
           <div class="mx-auto w-20 sm:w-24 aspect-[2/3] rounded-xl overflow-hidden bg-[var(--pastel-soft)] border border-[var(--pastel-border)] shadow-md mb-2.5">
             ${
               randomNovel.cover
-                ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" class="w-full h-full object-cover object-top block" />`
+                ? `<img src="${escapeHtml(randomNovel.cover)}" alt="${escapeHtml(randomNovel.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover object-top block" />`
                 : `<div class="w-full h-full flex items-center justify-center p-2 text-center text-[11px] font-bold text-[var(--pastel-muted)]">${escapeHtml(randomNovel.title)}</div>`
             }
           </div>
@@ -5176,7 +5329,7 @@
         >
           ${
             item.cover
-              ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-12 h-16 rounded-xl object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+              ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" loading="lazy" decoding="async" class="w-12 h-16 rounded-xl object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
               : `<div class="w-12 h-16 rounded-xl bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-xs font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
           }
           <div class="min-w-0 flex-1">
@@ -5337,7 +5490,7 @@
               >
                 ${
                   item.cover
-                    ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+                    ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" loading="lazy" decoding="async" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
                     : `<div class="w-10 h-14 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-[10px] font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
                 }
                 <div class="min-w-0 flex-1">
@@ -5421,7 +5574,7 @@
             >
               ${
                 item.cover
-                  ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
+                  ? `<img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.novelTitle || item.title)}" loading="lazy" decoding="async" class="w-10 h-14 rounded-lg object-cover object-top border border-[var(--pastel-border)] shrink-0" />`
                   : `<div class="w-10 h-14 rounded-lg bg-[var(--pastel-soft)] border border-[var(--pastel-border)] flex items-center justify-center text-[10px] font-extrabold text-[var(--pastel-accent)] shrink-0">KB</div>`
               }
               <div class="min-w-0 flex-1">
