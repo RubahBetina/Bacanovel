@@ -1,10 +1,16 @@
 package com.kertasbiru.bacanovel;
 
 import android.Manifest;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -82,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
 
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private AnimatorSet offlinePulseAnimator;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -113,6 +120,9 @@ public class MainActivity extends AppCompatActivity {
         NovelUpdateNotifier.ensureChannel(this);
         NovelUpdateNotifier.scheduleBackgroundCheck(this);
 
+        FrameLayout rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(0xFFF3F8FE);
+
         LinearLayout rootColumn = new LinearLayout(this);
         rootColumn.setOrientation(LinearLayout.VERTICAL);
         rootColumn.setBackgroundColor(0xFFF3F8FE);
@@ -137,13 +147,6 @@ public class MainActivity extends AppCompatActivity {
         ));
         webHost.addView(progressBar, progressParams);
 
-        offlineOverlay = buildOfflineOverlay();
-        offlineOverlay.setVisibility(View.GONE);
-        webHost.addView(offlineOverlay, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-        ));
-
         bannerContainer = new FrameLayout(this);
         bannerContainer.setBackgroundColor(0xFFE3EFFD);
         bannerContainer.setVisibility(View.GONE);
@@ -154,7 +157,19 @@ public class MainActivity extends AppCompatActivity {
 
         rootColumn.addView(webHost);
         rootColumn.addView(bannerContainer);
-        setContentView(rootColumn);
+
+        offlineOverlay = buildOfflineOverlay();
+        offlineOverlay.setVisibility(View.GONE);
+
+        rootFrame.addView(rootColumn, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        rootFrame.addView(offlineOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootFrame);
 
         initUnityAds();
         registerNetworkWatcher();
@@ -256,7 +271,10 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        if (savedInstanceState != null) {
+        if (!isNetworkAvailable()) {
+            progressBar.setVisibility(View.GONE);
+            showOfflineOverlay(null);
+        } else if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(buildLaunchUrl(getIntent()));
@@ -304,36 +322,114 @@ public class MainActivity extends AppCompatActivity {
         ));
     }
 
+    private static class WifiIconView extends View {
+        private final Paint arcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        WifiIconView(Context context, int strokePx) {
+            super(context);
+            arcPaint.setColor(0xFFFFFFFF);
+            arcPaint.setStyle(Paint.Style.STROKE);
+            arcPaint.setStrokeCap(Paint.Cap.ROUND);
+            arcPaint.setStrokeWidth(strokePx);
+            dotPaint.setColor(0xFFFFFFFF);
+            dotPaint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float cx = w / 2f;
+            float cy = h * 0.78f;
+
+            float[] radii = {w * 0.42f, w * 0.28f, w * 0.15f};
+            for (float r : radii) {
+                RectF oval = new RectF(cx - r, cy - r, cx + r, cy + r);
+                canvas.drawArc(oval, -135f, 90f, false, arcPaint);
+            }
+            canvas.drawCircle(cx, cy, Math.max(3f, w * 0.055f), dotPaint);
+        }
+    }
+
     private LinearLayout buildOfflineOverlay() {
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setGravity(Gravity.CENTER);
         container.setBackgroundColor(0xFFF3F8FE);
+        container.setClickable(true);
+        container.setFocusable(true);
         container.setPadding(dp(24), dp(24), dp(24), dp(24));
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setPadding(dp(22), dp(24), dp(22), dp(24));
+        card.setPadding(dp(24), dp(28), dp(24), dp(26));
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(0xFFFFFFFF);
-        cardBg.setCornerRadius(dp(18));
+        cardBg.setCornerRadius(dp(22));
         cardBg.setStroke(dp(1), 0xFFD4E4FC);
         card.setBackground(cardBg);
 
-        TextView badge = new TextView(this);
-        badge.setText("MODE OFFLINE");
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        badge.setTextColor(0xFFD97706);
-        badge.setTypeface(null, android.graphics.Typeface.BOLD);
-        badge.setPadding(dp(12), dp(5), dp(12), dp(5));
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(0xFFFEF3C7);
-        badgeBg.setCornerRadius(dp(99));
-        badge.setBackground(badgeBg);
+        int animBoxSize = dp(96);
+        FrameLayout animBox = new FrameLayout(this);
+        animBox.setLayoutParams(new LinearLayout.LayoutParams(animBoxSize, animBoxSize));
+
+        View pulseOuter = new View(this);
+        GradientDrawable outerBg = new GradientDrawable();
+        outerBg.setShape(GradientDrawable.OVAL);
+        outerBg.setColor(0x332563EB);
+        pulseOuter.setBackground(outerBg);
+        animBox.addView(pulseOuter, new FrameLayout.LayoutParams(animBoxSize, animBoxSize, Gravity.CENTER));
+
+        View pulseInner = new View(this);
+        GradientDrawable innerBg = new GradientDrawable();
+        innerBg.setShape(GradientDrawable.OVAL);
+        innerBg.setColor(0x242563EB);
+        pulseInner.setBackground(innerBg);
+        int innerSize = dp(74);
+        animBox.addView(pulseInner, new FrameLayout.LayoutParams(innerSize, innerSize, Gravity.CENTER));
+
+        FrameLayout centerBadge = new FrameLayout(this);
+        GradientDrawable centerBg = new GradientDrawable();
+        centerBg.setShape(GradientDrawable.OVAL);
+        centerBg.setColor(0xFF2563EB);
+        centerBadge.setBackground(centerBg);
+        int badgeSize = dp(58);
+        WifiIconView wifiIcon = new WifiIconView(this, dp(3));
+        int iconSize = dp(32);
+        centerBadge.addView(wifiIcon, new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
+        animBox.addView(centerBadge, new FrameLayout.LayoutParams(badgeSize, badgeSize, Gravity.CENTER));
+
+        ObjectAnimator outerSx = ObjectAnimator.ofFloat(pulseOuter, View.SCALE_X, 0.72f, 1.15f);
+        ObjectAnimator outerSy = ObjectAnimator.ofFloat(pulseOuter, View.SCALE_Y, 0.72f, 1.15f);
+        ObjectAnimator outerAlpha = ObjectAnimator.ofFloat(pulseOuter, View.ALPHA, 0.85f, 0f);
+        outerSx.setDuration(1500);
+        outerSy.setDuration(1500);
+        outerAlpha.setDuration(1500);
+        outerSx.setRepeatCount(ValueAnimator.INFINITE);
+        outerSy.setRepeatCount(ValueAnimator.INFINITE);
+        outerAlpha.setRepeatCount(ValueAnimator.INFINITE);
+
+        ObjectAnimator innerSx = ObjectAnimator.ofFloat(pulseInner, View.SCALE_X, 0.82f, 1.08f);
+        ObjectAnimator innerSy = ObjectAnimator.ofFloat(pulseInner, View.SCALE_Y, 0.82f, 1.08f);
+        ObjectAnimator innerAlpha = ObjectAnimator.ofFloat(pulseInner, View.ALPHA, 0.9f, 0.15f);
+        innerSx.setDuration(1500);
+        innerSy.setDuration(1500);
+        innerAlpha.setDuration(1500);
+        innerSx.setStartDelay(300);
+        innerSy.setStartDelay(300);
+        innerAlpha.setStartDelay(300);
+        innerSx.setRepeatCount(ValueAnimator.INFINITE);
+        innerSy.setRepeatCount(ValueAnimator.INFINITE);
+        innerAlpha.setRepeatCount(ValueAnimator.INFINITE);
+
+        offlinePulseAnimator = new AnimatorSet();
+        offlinePulseAnimator.playTogether(outerSx, outerSy, outerAlpha, innerSx, innerSy, innerAlpha);
 
         TextView title = new TextView(this);
-        title.setText("Tidak Ada Koneksi Internet");
+        title.setText("Aktifkan Jaringan Internet");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         title.setTextColor(0xFF1E3250);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -342,11 +438,11 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        titleLp.topMargin = dp(14);
+        titleLp.topMargin = dp(16);
         title.setLayoutParams(titleLp);
 
         TextView desc = new TextView(this);
-        desc.setText("Pastikan Wi-Fi atau data selulermu aktif untuk membuka perpustakaan novel Kertas Biru.");
+        desc.setText("Nyalakan Wi-Fi atau data seluler kamu untuk membuka dan membaca di Kertas Biru.");
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         desc.setTextColor(0xFF567091);
         desc.setGravity(Gravity.CENTER);
@@ -359,7 +455,7 @@ public class MainActivity extends AppCompatActivity {
 
         offlineStatusHint = new TextView(this);
         offlineStatusHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        offlineStatusHint.setTextColor(0xFFD97706);
+        offlineStatusHint.setTextColor(0xFF2563EB);
         offlineStatusHint.setGravity(Gravity.CENTER);
         offlineStatusHint.setVisibility(View.GONE);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
@@ -370,7 +466,7 @@ public class MainActivity extends AppCompatActivity {
         offlineStatusHint.setLayoutParams(hintLp);
 
         Button retryBtn = new Button(this);
-        retryBtn.setText("Coba Muat Ulang");
+        retryBtn.setText("Coba Lagi");
         retryBtn.setAllCaps(false);
         retryBtn.setTextColor(0xFFFFFFFF);
         retryBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -388,7 +484,7 @@ public class MainActivity extends AppCompatActivity {
         retryBtn.setLayoutParams(btnLp);
         retryBtn.setOnClickListener(v -> retryLoadFromOffline());
 
-        card.addView(badge);
+        card.addView(animBox);
         card.addView(title);
         card.addView(desc);
         card.addView(offlineStatusHint);
@@ -413,9 +509,15 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         offlineOverlay.setVisibility(View.VISIBLE);
+        if (offlinePulseAnimator != null && !offlinePulseAnimator.isStarted()) {
+            offlinePulseAnimator.start();
+        }
     }
 
     private void hideOfflineOverlay() {
+        if (offlinePulseAnimator != null && offlinePulseAnimator.isStarted()) {
+            offlinePulseAnimator.cancel();
+        }
         if (offlineOverlay != null && offlineOverlay.getVisibility() != View.GONE) {
             offlineOverlay.setVisibility(View.GONE);
         }
@@ -437,7 +539,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void retryLoadFromOffline() {
         if (!isNetworkAvailable()) {
-            showOfflineOverlay("Masih belum ada jaringan internet. Coba aktifkan Wi-Fi atau data.");
+            showOfflineOverlay("Jaringan belum terhubung. Aktifkan Wi-Fi atau data dulu.");
             return;
         }
         hasMainFrameError = false;
@@ -469,6 +571,15 @@ public class MainActivity extends AppCompatActivity {
                             if (bannerView == null) loadBannerAd();
                         }
                     });
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    mainHandler.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed() && !isNetworkAvailable()) {
+                            showOfflineOverlay(null);
+                        }
+                    }, 250);
                 }
             };
             connectivityManager.registerNetworkCallback(req, networkCallback);
@@ -807,6 +918,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!isNetworkAvailable()) {
+            showOfflineOverlay(null);
+        }
         notifyJsNotificationPermission();
     }
 
@@ -821,6 +935,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         cancelAdTimeout();
+        if (offlinePulseAnimator != null) {
+            offlinePulseAnimator.cancel();
+            offlinePulseAnimator = null;
+        }
         mainHandler.removeCallbacksAndMessages(null);
         if (connectivityManager != null && networkCallback != null) {
             try {
